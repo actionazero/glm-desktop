@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.45.0 — Fast Core** : **pool HTTP partagé** keep-alive/TCP_NODELAY pour tous les providers, **préfixe système strictement stable** avec contexte dynamique déplacé dans le dernier message utilisateur et `cache_control` éphémère Anthropic, **socle réduit à 15 outils** (le reste via `search_tools`), **échec rapide** des outils sur erreur déterministe, **parallélisation partielle** des lectures d’un même tour, **recherches mémoire/auto-RAG et découverte d’outils lancées en parallèle**, **cache de lecture** par fichier (mtime/taille), **compaction déterministe** à chaque tour d’outils, **streaming par lots** et **télémétrie** `perf.lastTurn` / `GLM_PERF`.
+>
 > **Nouveautés 2.44.0** : **Task Engine unique** — un seul moteur pour les tâches de code et les rôles Dots : les Dots ne sont plus des sous-agents autonomes mais des **rôles experts consultatifs** (`consult_bot`, un seul appel court au modèle actif, sans outils, sans boucle ni attente) ; suppression de la délégation automatique (`delegate_to_bot`), exécution parallèle des lectures sûres, budget de 10 itérations et échéance de 120 s par tâche, héritage systématique du modèle cloud actif, UI « Tâches de code » allégée.
 >
 > **Correctif 2.43.1** : le raccourci d’ouverture du terminal (``Ctrl + ` ``) fonctionne désormais depuis toutes les vues (bascule automatique sur le chat) et sur les claviers AZERTY via la touche physique Backquote.
@@ -216,7 +218,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,2 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.44.0 · 36 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.45.0 · 36 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -258,13 +260,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.44.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.44.0
+pkexec pacman -U glm-desktop-2.45.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.45.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.44.0_amd64.AppImage
-./GLM-Desktop_2.44.0_amd64.AppImage
+chmod +x GLM-Desktop_2.45.0_amd64.AppImage
+./GLM-Desktop_2.45.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -294,8 +296,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.44.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.44.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.45.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.45.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

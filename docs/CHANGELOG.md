@@ -2,6 +2,56 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.45.0] — 2026-12-28
+
+### Modifié
+- **Fast Core — transport et cache provider** : `shared_http_client()` partagé
+  par OpenAI-compatible, Anthropic, Google et Ollama (pool keep-alive 300 s,
+  TCP_NODELAY, 16 connexions inactives max) ; `cache_control` éphémère sur le
+  système et le dernier outil Anthropic ; préfixe système strictement stable
+  pour les caches automatiques des providers.
+- **Préfixe cacheable** : séparation du prompt système statique
+  (`build_static_system_prompt`) et du contexte dynamique
+  (`build_dynamic_context` : mémoires, pièces jointes, RAG, compétences) ;
+  le contexte dynamique est rattaché au dernier message utilisateur en
+  mémoire, hors préfixe système, et les recherches mémoire/auto-RAG sont
+  lancées en parallèle.
+- **Outils compacts** : socle `CORE_TOOLS` réduit de 41 à 15 outils essentiels
+  (le reste via `search_tools`), `TASK_CORE_TOOLS` de 17 outils de code pour
+  les tâches sans allowlist explicite.
+- **Exécution rapide** : `retry_tool_with_clock` échoue immédiatement sur les
+  erreurs déterministes (seuls réseau, timeout, 429 et 5xx sont retentés) ;
+  parallélisation du préfixe contigu de lectures sûres dans le chat et le
+  Task Engine, y compris dans un lot mixte lecture+écriture ; découverte
+  sémantique d’outils lancée en parallèle de l’exécution ; cache de lecture par
+  fichier validé par (mtime ns, taille) ; compaction déterministe des
+  observations à chaque tour d’outils.
+- **Streaming et télémétrie** : événements `chat://token` groupés (~24 ms /
+  256 caractères, première delta immédiate), mises à jour de streaming des
+  sous-agents sans réécriture SQLite à chaque lot, métriques `perf.lastTurn`
+  (`totalMs`, `firstTokenMs`, `llmMs`, `toolsMs`, `llmCalls`, `contextTokens`,
+  `iterations`) et journal `GLM_PERF`.
+
+### Vérifié
+- `cargo test --workspace` : **812 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (430 tests) OK ;
+  `pnpm e2e` (89 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.45.0-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à
+  compléter) ;
+- `GLM-Desktop_2.45.0_amd64.AppImage` (taille à compléter, SHA256 à
+  compléter) ;
+- `glm-desktop-2.45.0.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter,
+  taille et SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.45.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.45.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.45.0-1 (à compléter).
+
 ## [2.44.0] — 2026-12-28
 
 ### Modifié

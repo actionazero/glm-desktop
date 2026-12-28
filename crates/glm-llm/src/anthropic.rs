@@ -1,7 +1,7 @@
 //! Provider Anthropic : Messages API + SSE.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -28,10 +28,7 @@ pub struct AnthropicProvider {
 impl AnthropicProvider {
     pub fn new(base_url: &str, api_key: Option<String>) -> Self {
         Self {
-            http: reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(10))
-                .build()
-                .expect("client HTTP"),
+            http: crate::provider::shared_http_client(),
             base_url: trim_trailing_slash(base_url),
             api_key,
         }
@@ -306,16 +303,28 @@ fn anthropic_chat_body(
         body["stop_sequences"] = json!(options.stop);
     }
     if !system.is_empty() {
-        body["system"] = json!(system.join("\n\n"));
+        body["system"] = json!([{
+            "type": "text",
+            "text": system.join("\n\n"),
+            "cache_control": { "type": "ephemeral" },
+        }]);
     }
     if !tools.is_empty() {
+        let last = tools.len().saturating_sub(1);
         body["tools"] = json!(tools
             .iter()
-            .map(|tool| json!({
-                "name": tool.name,
-                "description": tool.description,
-                "input_schema": tool.parameters,
-            }))
+            .enumerate()
+            .map(|(index, tool)| {
+                let mut value = json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.parameters,
+                });
+                if index == last {
+                    value["cache_control"] = json!({ "type": "ephemeral" });
+                }
+                value
+            })
             .collect::<Vec<_>>());
     }
     body
@@ -424,5 +433,22 @@ mod tests {
         assert_eq!(body["max_tokens"], MAX_TOKENS);
         assert!(body.get("temperature").is_none());
         assert!(body.get("stop_sequences").is_none());
+    }
+    #[test]
+    fn system_and_last_tool_enable_ephemeral_prompt_cache() {
+        let tool = |name: &str| ToolDefinition {
+            name: name.into(),
+            description: "desc".into(),
+            parameters: json!({ "type": "object" }),
+        };
+        let body = anthropic_chat_body(
+            "claude",
+            &[Message::system("préfixe stable"), Message::user("Salut")],
+            &[tool("read_file"), tool("edit_file")],
+            &SamplingOptions::default(),
+        );
+        assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
+        assert!(body["tools"][0].get("cache_control").is_none());
+        assert_eq!(body["tools"][1]["cache_control"]["type"], "ephemeral");
     }
 }

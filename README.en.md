@@ -8,7 +8,22 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.44.0
+## What's new in 2.45.0 — Fast Core
+
+- **Shared HTTP connection pool** across all providers (keep-alive, TCP_NODELAY, 5-minute idle pool).
+- **Stable cacheable system prefix**: dynamic memories/RAG/attachments/skills move into the last user
+  message; Anthropic enables ephemeral `cache_control` on system and last tool; OpenAI-compatible and
+  Gemini benefit from stable automatic prefix caching.
+- **Compact 15-tool core** (files, search, edit, shell, web, RAG, memory, `consult_bot`); everything
+  else (tasks, missions, worktrees, browser, MCP, connectors…) loads through `search_tools`.
+- **Fail-fast tools**: deterministic errors return immediately; only network/timeout/rate-limit/5xx
+  are retried with backoff.
+- **Partial parallel tools**: leading safe reads run concurrently even in a mixed read+write batch;
+  semantic tool discovery runs alongside tool execution; memory recall and auto-RAG run together.
+- **Read cache per file** (validated by mtime/size), deterministic observation compaction on every
+  tool turn, batched streaming events, lighter task updates and `perf.lastTurn` / `GLM_PERF` metrics.
+
+### 2.44.0
 
 - **Unified Task Engine**: one bounded engine for background code tasks and Dots roles. Dots are no
   longer autonomous sub-agents: `consult_bot` performs a single short tool-free call on the active
@@ -355,7 +370,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.44.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.45.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

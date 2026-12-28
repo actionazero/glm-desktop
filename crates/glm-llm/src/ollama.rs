@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -22,7 +21,6 @@ pub const DEFAULT_NUM_CTX: u32 = 32_768;
 pub const MAX_NUM_CTX: u32 = 262_144;
 const MIN_NUM_CTX: u32 = 512;
 const MAX_CTX_ATTEMPTS: u32 = 4;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct ModelDetails {
@@ -168,10 +166,7 @@ impl OllamaClient {
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
         let base_url = base_url.trim_end_matches('/').to_string();
-        let http = reqwest::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .build()
-            .expect("client HTTP reqwest");
+        let http = crate::provider::shared_http_client();
         let num_ctx = num_ctx
             .unwrap_or(DEFAULT_NUM_CTX)
             .clamp(MIN_NUM_CTX, MAX_NUM_CTX);

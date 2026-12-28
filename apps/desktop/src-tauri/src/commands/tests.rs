@@ -1186,3 +1186,28 @@ fn effective_prices_falls_back_to_model_catalog_and_rejects_invalid_prices() {
         None
     );
 }
+
+#[test]
+fn static_prompt_prefix_is_cacheable_and_context_is_separate() {
+    let db = glm_memory::Db::open_in_memory().expect("db");
+    let session = db.create_session("Cache", None, "glm").expect("session");
+    db.add_memory("Souvenir dynamique pour ce test.", "global", None, None)
+        .expect("memory");
+    let static_prompt = build_static_system_prompt(&db, &session.id).expect("static");
+    assert!(static_prompt.contains("Efficacité agentique"));
+    assert!(!static_prompt.contains("Souvenir dynamique pour ce test."));
+    let memory = UserMemory {
+        id: "m1".into(),
+        content: "Souvenir utilisateur dynamique".into(),
+        category: "fact".into(),
+        importance: 3,
+        pinned: false,
+        source: "manual".into(),
+        created_at: 1,
+        updated_at: 1,
+        last_used_at: None,
+    };
+    let dynamic = build_dynamic_context(&db, &session.id, &[memory], None).expect("dynamic");
+    assert!(dynamic.contains("Souvenir utilisateur dynamique"));
+    assert!(!dynamic.contains("Efficacité agentique"));
+}

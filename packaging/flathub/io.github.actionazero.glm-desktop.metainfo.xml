@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.45.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Fast Core: shared HTTP keep-alive pool, stable cacheable system prefix and Anthropic ephemeral prompt cache</li>
+          <li>Compact 15-tool core with on-demand search_tools discovery and reduced task tool sets</li>
+          <li>Fail-fast deterministic tools, partial parallel safe reads, concurrent memory/RAG retrieval and tool discovery</li>
+          <li>File read cache, deterministic observation compaction, batched streaming and performance metrics</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.44.0" date="2026-12-28">
       <description>
         <ul>

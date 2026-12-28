@@ -37,42 +37,17 @@ pub const CORE_TOOLS: &[&str] = &[
     "read_file",
     "read_file_range",
     "list_directory",
-    "list_files",
-    "directory_tree",
-    "find_file",
-    "count_lines",
     "grep_search",
-    "git_status",
-    "git_diff",
-    "git_log",
-    "code_index",
-    "code_search",
     "edit_file",
     "write_file",
     "append_file",
     "run_command",
     "run_shell",
-    "run_in_background",
-    "check_background_task",
     "web_search",
     "web_fetch",
     "rag_search",
     "save_memory",
-    "rollback_to_checkpoint",
-    "spawn_subagent",
     "consult_bot",
-    "wait_subagent",
-    "subagent_status",
-    "cancel_subagent",
-    "plan_mission",
-    "verify_mission",
-    "run_mission",
-    "mission_status",
-    "wait_mission",
-    "list_missions",
-    "create_worktree",
-    "merge_worktree",
-    "remove_worktree",
 ];
 
 const STOPWORDS: &[&str] = &[
@@ -768,19 +743,26 @@ mod tests {
         let initial = initial_names(&registry, true);
         for name in [
             "search_tools",
-            "spawn_subagent",
-            "consult_bot",
-            "wait_subagent",
+            "read_file",
+            "read_file_range",
+            "list_directory",
+            "grep_search",
+            "edit_file",
+            "write_file",
+            "append_file",
+            "run_command",
+            "run_shell",
+            "web_search",
+            "web_fetch",
+            "rag_search",
             "save_memory",
-            "plan_mission",
-            "verify_mission",
-            "run_mission",
-            "mission_status",
-            "wait_mission",
-            "list_missions",
+            "consult_bot",
         ] {
             assert!(initial.contains(name), "outil critique masqué : {name}");
         }
+        assert!(!initial.contains("spawn_subagent"));
+        assert!(!initial.contains("run_mission"));
+        assert_eq!(CORE_TOOLS.len(), 15);
     }
 
     #[test]

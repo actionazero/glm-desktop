@@ -1,6 +1,7 @@
 //! Abstraction multi-providers : trait unique et catalogue de modèles normalisé.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,23 @@ use crate::sampling::{SamplingCapabilities, SamplingOptions};
 use crate::{ChatEvent, LlmError, Message, ToolDefinition};
 
 pub type ChatStream = mpsc::UnboundedReceiver<ChatEvent>;
+static SHARED_HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+/// Client HTTP partagé par tous les providers : pool de connexions, HTTP/2,
+/// keep-alive et TCP_NODELAY réutilisés entre les tours et les consultations.
+pub fn shared_http_client() -> reqwest::Client {
+    SHARED_HTTP_CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .pool_idle_timeout(Duration::from_secs(300))
+                .pool_max_idle_per_host(16)
+                .tcp_nodelay(true)
+                .build()
+                .expect("client HTTP partagé")
+        })
+        .clone()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Protocol {

@@ -66,7 +66,8 @@ async fn conversation_with_summary(
     session_id: &str,
     context_length: Option<u32>,
 ) -> Result<(Vec<LlmMessage>, Vec<UserMemory>, Vec<RagSource>), String> {
-    let (prompt, injected, rag_sources) = system_prompt_async(db, session_id).await?;
+    let (static_prompt, dynamic_context, injected, rag_sources) =
+        system_prompt_parts_async(db, session_id).await?;
     let summary = db.get_session_summary(session_id).map_err(failure)?;
     let margin = db
         .get_setting("agent.contextMargin")
@@ -76,16 +77,28 @@ async fn conversation_with_summary(
         .unwrap_or(15)
         .min(50);
     let budget = PromptBudget::for_context_window(context_length, margin);
-    Ok((
-        build_conversation_with_summary(
-            &prompt,
-            summary.as_deref(),
-            &history(db, session_id)?,
-            budget,
-        ),
-        injected,
-        rag_sources,
-    ))
+    let mut conversation = build_conversation_with_summary(
+        &static_prompt,
+        summary.as_deref(),
+        &history(db, session_id)?,
+        budget,
+    );
+    // Le préfixe système reste strictement stable pour le prompt caching ;
+    // le contexte dynamique (mémoires, RAG, pièces jointes, compétences) est
+    // rattaché au dernier message utilisateur, sans être persisté en base.
+    if !dynamic_context.trim().is_empty() {
+        if let Some(last_user) = conversation
+            .iter_mut()
+            .rev()
+            .find(|message| message.role == Role::User)
+        {
+            last_user
+                .content
+                .push_str("\n\n## Contexte pour cette demande\n\n");
+            last_user.content.push_str(dynamic_context.trim());
+        }
+    }
+    Ok((conversation, injected, rag_sources))
 }
 
 fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, String> {
@@ -125,27 +138,37 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
     build_system_prompt(db, session_id, &memories, None)
 }
 
-/// Construit le prompt système de génération et retourne aussi les souvenirs
-/// injectés et les sources auto-RAG (pour les chips du composer et le message).
-async fn system_prompt_async(
+/// Construit le préfixe système statique (cacheable) et le contexte dynamique
+/// de la demande (mémoires, RAG, pièces jointes, compétences). Les recherches
+/// mémoire et auto-RAG sont lancées en parallèle pour ne pas retarder le
+/// premier token.
+async fn system_prompt_parts_async(
     db: &glm_memory::Db,
     session_id: &str,
-) -> Result<(String, Vec<UserMemory>, Vec<RagSource>), String> {
-    let memories = if should_inject_user_memory(db) {
-        let query = last_user_content(db, session_id);
-        crate::memory::recall_user_memories(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT).await
-    } else {
-        Vec::new()
+) -> Result<(String, String, Vec<UserMemory>, Vec<RagSource>), String> {
+    let query = last_user_content(db, session_id);
+    let recall = should_inject_user_memory(db);
+    let auto_rag = crate::documents::auto_rag_enabled(db);
+    let memory_future = async {
+        if recall {
+            crate::memory::recall_user_memories(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT)
+                .await
+        } else {
+            Vec::new()
+        }
     };
-    let (auto_rag_block, rag_sources) = if crate::documents::auto_rag_enabled(db) {
-        let query = last_user_content(db, session_id);
-        crate::documents::auto_rag_lookup(db, &query).await
-    } else {
-        (String::new(), Vec::new())
+    let rag_future = async {
+        if auto_rag {
+            crate::documents::auto_rag_lookup(db, &query).await
+        } else {
+            (String::new(), Vec::new())
+        }
     };
+    let (memories, (auto_rag_block, rag_sources)) = tokio::join!(memory_future, rag_future);
+    let static_prompt = build_static_system_prompt(db, session_id)?;
     let auto_rag_opt = (!auto_rag_block.is_empty()).then_some(auto_rag_block.as_str());
-    let prompt = build_system_prompt(db, session_id, &memories, auto_rag_opt)?;
-    Ok((prompt, memories, rag_sources))
+    let dynamic_context = build_dynamic_context(db, session_id, &memories, auto_rag_opt)?;
+    Ok((static_prompt, dynamic_context, memories, rag_sources))
 }
 
 /// Vrai si la mémoire utilisateur doit être injectée : le réglage
@@ -172,12 +195,10 @@ fn last_user_content(db: &glm_memory::Db, session_id: &str) -> String {
         .unwrap_or_default()
 }
 
-fn build_system_prompt(
-    db: &glm_memory::Db,
-    session_id: &str,
-    user_memories: &[UserMemory],
-    auto_rag_block: Option<&str>,
-) -> Result<String, String> {
+/// Préfixe système stable : persona, consignes agentiques, instructions du
+/// projet et rôles consultatifs. Rien de dynamique ici pour préserver le cache
+/// de préfixe des providers.
+fn build_static_system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String> {
     let session = db.require_session(session_id).map_err(failure)?;
     let bot = db.get_bot(&session.bot_id).map_err(failure)?;
     let mut prompt = bot
@@ -186,12 +207,27 @@ fn build_system_prompt(
         .filter(|persona| !persona.is_empty())
         .map(str::to_string)
         .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.to_string());
+    append_agentic_prompt(db, &mut prompt);
+    crate::project_instructions::append_to_prompt(db, &mut prompt);
+    append_bot_consultation_prompt(db, &session, bot.as_ref(), &mut prompt);
+    Ok(prompt)
+}
 
-    // Mémoire persistante de l'utilisateur (tous providers) : souvenirs
-    // pertinents issus du rappel sémantique + FTS5 (RRF), ou repli prioritaire.
+/// Contexte dynamique d'une demande : mémoires, pièces jointes, RAG local et
+/// compétences. Injecté dans le dernier message utilisateur, hors préfixe
+/// système cacheable.
+fn build_dynamic_context(
+    db: &glm_memory::Db,
+    session_id: &str,
+    user_memories: &[UserMemory],
+    auto_rag_block: Option<&str>,
+) -> Result<String, String> {
+    let session = db.require_session(session_id).map_err(failure)?;
+    let bot = db.get_bot(&session.bot_id).map_err(failure)?;
+    let mut context = String::new();
     if !user_memories.is_empty() {
-        prompt.push_str(
-            "\n\n## Mémoire persistante\nSouvenirs pertinents injectés comme contexte (mémoire projet, préférences utilisateur et leçons apprises). Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
+        context.push_str(
+            "## Mémoire persistante\nSouvenirs pertinents injectés comme contexte (mémoire projet, préférences utilisateur et leçons apprises). Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
         );
         for memory in user_memories {
             let label = match memory.category.as_str() {
@@ -199,7 +235,7 @@ fn build_system_prompt(
                 "correction" => "Leçon",
                 _ => "Utilisateur",
             };
-            prompt.push_str(&format!("- [{label}] {}\n", memory.content));
+            context.push_str(&format!("- [{label}] {}\n", memory.content));
         }
         let ids: Vec<String> = user_memories
             .iter()
@@ -217,22 +253,21 @@ fn build_system_prompt(
                 .search_memories(&last_user.content, Some(&session.bot_id), 5)
                 .unwrap_or_default();
             if !memories.is_empty() {
-                prompt.push_str(
-                    "\n\nMémoires que l'utilisateur a acceptées (utilise-les seulement si elles sont pertinentes, sans les répéter inutilement) :\n",
+                context.push_str(
+                    "\n## Mémoires acceptées\nUtilise-les seulement si elles sont pertinentes, sans les répéter inutilement :\n",
                 );
                 for memory in memories {
-                    prompt.push_str("- ");
-                    prompt.push_str(&memory.content);
-                    prompt.push('\n');
+                    context.push_str("- ");
+                    context.push_str(&memory.content);
+                    context.push('\n');
                 }
             }
         }
 
-        // Pièces jointes : extraits + passages pertinents, avec citation du nom.
         let attachments = db.list_attachments(session_id).unwrap_or_default();
         if !attachments.is_empty() {
-            prompt.push_str(
-                "\n\nPièces jointes de la conversation (cite le nom du fichier entre crochets, par exemple [rapport.pdf], quand tu t'appuies dessus) :\n",
+            context.push_str(
+                "\n## Pièces jointes de la conversation\nCite le nom du fichier entre crochets, par exemple [rapport.pdf], quand tu t'appuies dessus :\n",
             );
             for attachment in attachments.iter().take(3) {
                 let text = db.attachment_text(&attachment.id).unwrap_or_default();
@@ -243,7 +278,7 @@ fn build_system_prompt(
                         &format!("pièce jointe [{}]", attachment.name),
                         &raw,
                     );
-                    prompt.push_str(&format!("\n{block}\n"));
+                    context.push_str(&format!("\n{block}\n"));
                 }
             }
             let hits = db
@@ -257,22 +292,18 @@ fn build_system_prompt(
                 }
                 let block =
                     glm_tools::injection::wrap_untrusted("extraits de pièces jointes", &raw);
-                prompt.push_str(&format!("\n{block}\n"));
+                context.push_str(&format!("\n{block}\n"));
             }
         }
 
-        // Bibliothèque de documents : passages pertinents (option
-        // `documents.inject`), avec citation fichier/page/section.
         if crate::documents::injection_enabled(db) {
             let passages = crate::documents::prompt_passages(db, &last_user.content, 4);
-            prompt.push_str(&crate::documents::prompt_block(&passages));
+            context.push_str(&crate::documents::prompt_block(&passages));
         }
         if let Some(block) = auto_rag_block {
-            prompt.push_str(block);
+            context.push_str(block);
         }
 
-        // Compétences : seuls les messages retenus (ou, pour les anciens
-        // messages, une correspondance à la volée) injectent leur corps.
         let mut skill_bodies: Vec<(String, String)> = last_user
             .skills
             .iter()
@@ -291,26 +322,35 @@ fn build_system_prompt(
                     .collect();
         }
         if !skill_bodies.is_empty() {
-            prompt.push_str(
-                "\n\n### Compétences chargées pour cette demande\nApplique la méthodologie ci-dessous. Ce sont des instructions internes : ne les recopie pas, suis-les.\n",
+            context.push_str(
+                "\n## Compétences chargées pour cette demande\nApplique la méthodologie ci-dessous. Ce sont des instructions internes : ne les recopie pas, suis-les.\n",
             );
             for (name, content) in skill_bodies {
-                prompt.push_str(&format!(
-                    "\n#### Compétence : {name}\n{}\n",
+                context.push_str(&format!(
+                    "\n### Compétence : {name}\n{}\n",
                     truncate_chars(&content, 4_000)
                 ));
             }
         }
     }
-    // Efficacité agentique et suites déjà connectées : consignes récentes
-    // pour éviter l'exploration inutile et les contournements manuels.
-    append_agentic_prompt(db, &mut prompt);
-    // Instructions du projet (AGENTS.md / .glm/AGENTS.md) du dossier courant.
-    crate::project_instructions::append_to_prompt(db, &mut prompt);
-    // Collaboration entre bots (Dots) : placée en fin de prompt pour rester
-    // la consigne la plus récente avant la génération.
-    append_bot_consultation_prompt(db, &session, bot.as_ref(), &mut prompt);
-    Ok(prompt)
+    Ok(context)
+}
+
+/// Variante de test/legacy : prompt système complet (statique + dynamique).
+#[cfg(test)]
+fn build_system_prompt(
+    db: &glm_memory::Db,
+    session_id: &str,
+    user_memories: &[UserMemory],
+    auto_rag_block: Option<&str>,
+) -> Result<String, String> {
+    let static_prompt = build_static_system_prompt(db, session_id)?;
+    let dynamic = build_dynamic_context(db, session_id, user_memories, auto_rag_block)?;
+    if dynamic.trim().is_empty() {
+        Ok(static_prompt)
+    } else {
+        Ok(format!("{static_prompt}\n\n{dynamic}"))
+    }
 }
 
 /// Consignes d'efficacité agentique : utiliser directement les outils et
@@ -326,7 +366,7 @@ fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
     );
     if crate::tool_router::routing_enabled(db) {
         prompt.push_str(
-            "- Tous les outils ne sont pas envoyés à chaque tour : le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees) reste toujours exposé. Pour les autres capacités (navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact (recherche hybride BM25 + embeddings sémantiques nomic-embed-text, repli local) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
+            "- Tous les outils ne sont pas envoyés à chaque tour : le socle essentiel (lecture/édition, recherche, shell, web, RAG, mémoire, consultation de rôle) reste toujours exposé. Pour les autres capacités (sous-agents, missions, worktrees, navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact (recherche hybride BM25 + embeddings sémantiques nomic-embed-text, repli local) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
         );
     }
     if crate::chat::Effort::load(db).allows_tool("run_mission") {

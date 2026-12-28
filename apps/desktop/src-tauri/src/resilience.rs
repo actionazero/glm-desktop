@@ -164,8 +164,53 @@ pub struct RetryFailure {
     pub attempts: usize,
 }
 
+/// Vrai si une erreur d'outil est réellement transitoire (réseau, timeout,
+/// rate limit ou 5xx). Les erreurs déterministes (fichier introuvable,
+/// argument invalide, code de sortie non nul) ne doivent jamais être retenties.
+pub fn is_transient_tool_error(message: &str) -> bool {
+    matches!(
+        classify_error(message),
+        ErrorClass::RateLimit | ErrorClass::Timeout | ErrorClass::Server | ErrorClass::Network
+    )
+}
+
+/// Variante de `retry_with_clock` pour les outils : échec immédiat sur toute
+/// erreur non transitoire.
+pub async fn retry_tool_with_clock<T, F, Fut>(
+    max_attempts: usize,
+    clock: &dyn RetryClock,
+    mut operation: F,
+) -> Result<T, RetryFailure>
+where
+    F: FnMut(usize) -> Fut,
+    Fut: Future<Output = Result<T, String>>,
+{
+    let max_attempts = max_attempts.max(1);
+    let mut attempt = 0usize;
+    loop {
+        match operation(attempt).await {
+            Ok(value) => return Ok(value),
+            Err(last_error) => {
+                let class = classify_error(&last_error);
+                let attempts = attempt + 1;
+                if attempts >= max_attempts || !is_transient_tool_error(&last_error) {
+                    return Err(RetryFailure {
+                        last_error,
+                        class,
+                        attempts,
+                    });
+                }
+                let delay = backoff_delay_ms(attempt, class, retry_after_secs(&last_error));
+                clock.sleep_ms(delay).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
 /// Exécute une opération avec backoff exponentiel et classification d'erreur.
 /// Les erreurs 4xx (hors 429) et erreurs de modèle ne sont jamais réessayées.
+#[cfg(test)]
 pub async fn retry_with_clock<T, F, Fut>(
     max_attempts: usize,
     clock: &dyn RetryClock,
@@ -358,6 +403,40 @@ mod tests {
         assert_eq!(calls_429, 3);
         assert_eq!(failure.class, ErrorClass::RateLimit);
         assert_eq!(clock_429.sleeps(), vec![2000, 2000]);
+    }
+
+    #[tokio::test]
+    async fn tool_retries_fail_fast_on_deterministic_errors() {
+        let clock = FakeClock::new();
+        let mut calls = 0usize;
+        let failure = retry_tool_with_clock::<(), _, _>(4, &clock, |_| {
+            calls += 1;
+            async { Err("Fichier introuvable : a.txt".to_string()) }
+        })
+        .await
+        .expect_err("erreur déterministe");
+        assert_eq!(calls, 1);
+        assert_eq!(failure.attempts, 1);
+        assert!(clock.sleeps().is_empty());
+
+        let clock = FakeClock::new();
+        let mut calls = 0usize;
+        let result = retry_tool_with_clock(MAX_ATTEMPTS, &clock, |_| {
+            calls += 1;
+            let attempt = calls;
+            async move {
+                if attempt == 1 {
+                    Err("timeout réseau".to_string())
+                } else {
+                    Ok("ok")
+                }
+            }
+        })
+        .await
+        .expect("réseau transitoire");
+        assert_eq!(result, "ok");
+        assert_eq!(calls, 2);
+        assert_eq!(clock.sleeps(), vec![200]);
     }
 
     #[tokio::test]

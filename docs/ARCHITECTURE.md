@@ -1179,6 +1179,30 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.45.0 — Fast Core : cache, préfixe stable, outils compacts et parallélisme
+
+- `glm-llm` : `shared_http_client()` partagé par OpenAI-compatible, Anthropic, Google et Ollama
+  (pool keep-alive 300 s, 16 connexions inactives max, TCP_NODELAY) ; Anthropic ajoute
+  `cache_control: ephemeral` sur le bloc système et le dernier outil ; préfixe stable pour les
+  caches automatiques OpenAI/DeepSeek/Gemini.
+- Prompt : `build_static_system_prompt` (persona, règles agentiques, instructions projet, rôles
+  consultatifs) séparé de `build_dynamic_context` (mémoires, pièces jointes, RAG, compétences) ;
+  le contexte dynamique est rattaché au dernier message utilisateur en mémoire et n'est plus
+  persisté ni injecté dans le préfixe système. `system_prompt_parts_async` lance en parallèle
+  `recall_user_memories` et `auto_rag_lookup`.
+- Outils : `CORE_TOOLS` réduit de 41 à 15 outils essentiels ; `search_tools` charge le reste à la
+  demande ; `TASK_CORE_TOOLS` (17 outils de code) pour les tâches sans allowlist explicite.
+- Exécution : `retry_tool_with_clock` échoue immédiatement sur erreur déterministe (seuls réseau,
+  timeout, 429 et 5xx sont retentés) ; préfixe contigu de lectures sûres exécuté en parallèle dans
+  le chat et le Task Engine même dans un lot mixte lecture+écriture ; découverte sémantique
+  d’outils lancée en tâche de fond parallèlement à l’exécution ; cache de lecture validé par
+  (mtime ns, taille) dans `AppState::file_read_cache` ; compaction déterministe des observations
+  à chaque tour d’outils.
+- Streaming et télémétrie : événements `chat://token` groupés (~24 ms / 256 caractères, première
+  delta immédiate), mises à jour de sous-agents en streaming sans réécriture SQLite à chaque lot,
+  métriques `perf.lastTurn` (`totalMs`, `firstTokenMs`, `llmMs`, `toolsMs`, `llmCalls`,
+  `contextTokens`, `iterations`) et journal `GLM_PERF`.
+
 ## 2.44.0 — Task Engine unique, rôles Dots consultatifs, suppression de la délégation multi-agents
 
 - `task_engine.rs` : moteur unique `TaskEngine` (provider/modèle, échantillonnage, annulation,

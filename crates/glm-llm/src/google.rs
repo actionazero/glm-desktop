@@ -1,6 +1,6 @@
 //! Provider Google Gemini : `streamGenerateContent` (SSE) et listing des modèles.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
@@ -24,10 +24,7 @@ pub struct GoogleProvider {
 impl GoogleProvider {
     pub fn new(base_url: &str, api_key: Option<String>) -> Self {
         Self {
-            http: reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(10))
-                .build()
-                .expect("client HTTP"),
+            http: crate::provider::shared_http_client(),
             base_url: trim_trailing_slash(base_url),
             api_key,
         }

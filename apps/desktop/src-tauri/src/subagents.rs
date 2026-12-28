@@ -361,6 +361,26 @@ async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
     emit(app, &view);
 }
 
+/// Mise à jour légère pour le streaming (texte/raisonnement) : émet l'état
+/// sans réécrire toute la ligne SQLite à chaque lot de tokens.
+async fn update_live<R: Runtime, F: FnOnce(&mut SubagentView)>(
+    manager: &SubagentManager,
+    app: &AppHandle<R>,
+    id: &str,
+    apply: F,
+) {
+    let view = {
+        let mut entries = manager.entries.lock().await;
+        let Some(view) = entries.get_mut(id) else {
+            return;
+        };
+        apply(view);
+        view.updated_at = now_ms();
+        view.clone()
+    };
+    emit(app, &view);
+}
+
 /// Un sous-agent ne peut pas relancer d'autres sous-agents ni ouvrir une
 /// nouvelle mission (pas de récursion).
 fn nested_delegation_tool(name: &str) -> bool {
@@ -378,8 +398,30 @@ fn nested_delegation_tool(name: &str) -> bool {
     )
 }
 
+/// Outils de code exposés par défaut à une tâche sans allowlist explicite :
+/// socle compact pour limiter les tokens et préserver le cache de préfixe.
+pub(crate) const TASK_CORE_TOOLS: &[&str] = &[
+    "read_file",
+    "read_file_range",
+    "list_directory",
+    "list_files",
+    "grep_search",
+    "edit_file",
+    "write_file",
+    "append_file",
+    "run_command",
+    "run_shell",
+    "git_status",
+    "git_diff",
+    "git_log",
+    "web_search",
+    "web_fetch",
+    "rag_search",
+    "save_memory",
+];
+
 /// Définitions réellement exposées au modèle selon l'allowlist du rôle.
-/// `None` = aucun rôle (tous les outils) ; `Some([])` ou `__none__` = aucun.
+/// `None` = socle de code compact ; `Some([])` ou `__none__` = aucun outil.
 pub(crate) fn allowed_definitions(
     state: &AppState,
     tools: Option<&[String]>,
@@ -389,7 +431,7 @@ pub(crate) fn allowed_definitions(
         .filter(|spec| !nested_delegation_tool(&spec.definition.name))
         .filter(|spec| match tools {
             Some(list) => crate::tools::tool_allowed_for_profile(list, &spec.definition.name),
-            None => true,
+            None => TASK_CORE_TOOLS.contains(&spec.definition.name.as_str()),
         })
         .collect()
 }
@@ -840,10 +882,7 @@ async fn run<R: Runtime>(
                         crate::output::trim_tail(&mut output, MAX_OUTPUT);
                         if last_emit.elapsed() >= Duration::from_millis(400) {
                             let snapshot = output.clone();
-                            update(&manager, &app, &state.db, &id, |view| {
-                                view.output = snapshot
-                            })
-                            .await;
+                            update_live(&manager, &app, &id, |view| view.output = snapshot).await;
                             last_emit = Instant::now();
                         }
                     }
@@ -851,10 +890,8 @@ async fn run<R: Runtime>(
                         reasoning.push_str(&delta);
                         if last_emit.elapsed() >= Duration::from_millis(400) {
                             let snapshot = reasoning.clone();
-                            update(&manager, &app, &state.db, &id, |view| {
-                                view.reasoning = snapshot
-                            })
-                            .await;
+                            update_live(&manager, &app, &id, |view| view.reasoning = snapshot)
+                                .await;
                             last_emit = Instant::now();
                         }
                     }
@@ -926,13 +963,19 @@ async fn run<R: Runtime>(
                     call.id = format!("{}-{}", call.name, uuid::Uuid::new_v4());
                 }
             }
-            let parallel_results = if crate::task_engine::can_parallelize_tool_calls(
+            let parallel_prefix = crate::task_engine::parallel_safe_prefix_len(
                 &state,
                 &definitions,
                 allowed_tools.as_deref(),
                 &calls,
-            ) {
-                crate::task_engine::execute_parallel_tool_calls(&state, &definitions, &calls).await
+            );
+            let parallel_results = if parallel_prefix > 1 {
+                crate::task_engine::execute_parallel_tool_calls(
+                    &state,
+                    &definitions,
+                    &calls[..parallel_prefix],
+                )
+                .await
             } else {
                 HashMap::new()
             };

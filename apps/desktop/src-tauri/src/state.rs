@@ -44,6 +44,9 @@ pub struct SessionApproval {
     pub last_used_at: Option<i64>,
 }
 
+/// Entrée du cache de lecture : (mtime en ns, taille, contenu texte).
+pub type FileReadCacheEntry = (i128, u64, String);
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: Arc<Db>,
@@ -102,6 +105,8 @@ pub struct AppState {
     pub lock_failures: Arc<Mutex<u32>>,
     /// Comparaisons de modèles en cours.
     pub compare: Arc<CompareManager>,
+    /// Cache mémoire des lectures de fichiers validé par (mtime, taille).
+    pub file_read_cache: Arc<Mutex<HashMap<String, FileReadCacheEntry>>>,
 }
 
 impl AppState {
@@ -141,6 +146,7 @@ impl AppState {
             model_pull: Arc::new(Mutex::new(None)),
             lock_failures: Arc::new(Mutex::new(0)),
             compare: Arc::new(CompareManager::default()),
+            file_read_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 

@@ -272,7 +272,7 @@ describe("Réglages — Données", () => {
         return {
           file: "/tmp/profil.glmprofile",
           version: 2,
-          appVersion: "2.44.0",
+          appVersion: "2.45.0",
           exportedAt: 1,
           settings: 4,
           bots: 1,

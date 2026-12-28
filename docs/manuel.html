@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop 2.44.0 — Mode d'emploi complet</title>
+    <title>GLM Desktop 2.45.0 — Mode d'emploi complet</title>
     <style>
       @page {
         size: A4;
@@ -882,7 +882,7 @@
         </div>
 
         <p class="kicker">Mode d'emploi complet</p>
-        <h1>GLM Desktop <span class="version">2.44.0</span><br />pas à pas</h1>
+        <h1>GLM Desktop <span class="version">2.45.0</span><br />pas à pas</h1>
         <p class="cover-lead">
           Missions internes, planificateur DAG, flotte d'agents, MCP et outils, 36 compétences
           intégrées, RAG, mémoire, voix, images et sauvegardes — le guide illustré de toutes les
@@ -903,11 +903,11 @@
         </div>
         <div class="cover-foot">
           <span><strong>Interface d'accueil</strong> — thème Graphite Aurora</span>
-          <span>Captures réalisées avec GLM Desktop 2.44.0</span>
+          <span>Captures réalisées avec GLM Desktop 2.45.0</span>
         </div>
         <div class="cover-foot" style="margin-top: 2.5mm">
           <span>Assistant IA local · Tauri 2 + Rust + React 19</span>
-          <span>Version du guide : 2.44.0 · 27 décembre 2026</span>
+          <span>Version du guide : 2.45.0 · 27 décembre 2026</span>
         </div>
       </div>
     </section>
@@ -916,14 +916,14 @@
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Mode d'emploi · Navigation</span>
         </div>
         <div class="content">
           <p class="kicker">Navigation</p>
           <h1>Sommaire</h1>
           <p class="lead">
-            Tout le mode d'emploi de GLM Desktop 2.44.0, du premier lancement aux missions
+            Tout le mode d'emploi de GLM Desktop 2.45.0, du premier lancement aux missions
             d'agents et à la sauvegarde.
           </p>
 
@@ -935,7 +935,7 @@
           </div>
 
           <div class="toc-grid">
-            <div class="toc-item"><span class="toc-num">—</span><div class="toc-text"><strong>Avant-propos — Nouveautés 2.44.0</strong><span>Changements récents et parcours du guide</span></div><span class="toc-page">03</span></div>
+            <div class="toc-item"><span class="toc-num">—</span><div class="toc-text"><strong>Avant-propos — Nouveautés 2.45.0</strong><span>Changements récents et parcours du guide</span></div><span class="toc-page">03</span></div>
             <div class="toc-item"><span class="toc-num">01</span><div class="toc-text"><strong>Découvrir GLM Desktop</strong><span>Local-first, missions et agents supervisés</span></div><span class="toc-page">05</span></div>
             <div class="toc-item"><span class="toc-num">02</span><div class="toc-text"><strong>L'interface en un coup d'œil</strong><span>Navigation, barre supérieure, composeur</span></div><span class="toc-page">06</span></div>
             <div class="toc-item"><span class="toc-num">02+</span><div class="toc-text"><strong>Mode Essentiel / Avancé et navigation</strong><span>Vues étendues, palette et raccourcis</span></div><span class="toc-page">07</span></div>
@@ -973,12 +973,12 @@
             <strong>Comment lire ce guide.</strong> Les chapitres suivent le parcours utilisateur, de
             l'interface aux missions et à la sauvegarde. Les encadrés verts donnent un raccourci ou
             une bonne pratique ; les orange signalent un prérequis ; les rouges rappellent un
-            garde-fou de sécurité. Les captures montrent GLM Desktop 2.44.0 avec des données de
+            garde-fou de sécurité. Les captures montrent GLM Desktop 2.45.0 avec des données de
             démonstration.
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 2 / 36</span>
         </div>
       </div>
@@ -988,23 +988,22 @@
     <section class="page avant-propos-main">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Avant-propos · Nouveautés</span>
         </div>
         <div class="content">
           <p class="kicker">Avant-propos</p>
-          <h1>Nouveautés 2.44.0</h1>
+          <h1>Nouveautés 2.45.0</h1>
           <p class="lead">
-            GLM Desktop 2.44.0 remplace le système multi-agents Dots par un <strong>Task Engine
-            unique</strong> : un seul moteur borné pour les tâches de code et les rôles experts.
-            Les Dots ne sont plus des sous-agents autonomes : <code>consult_bot</code> effectue
-            un <strong>seul appel court au modèle actif</strong>, sans outils, sans boucle et
-            sans attente ; la délégation automatique (<code>delegate_to_bot</code>) est supprimée.
-            Les tâches de code exécutent les lectures sûres en parallèle, avec 10 itérations et
-            120 s maximum par défaut, et le modèle cloud actif est toujours hérité. L’interface
-            distingue désormais les <strong>tâches de code</strong> des <strong>rôles experts
-            consultables</strong>.
-          </p>
+            GLM Desktop 2.45.0 optimise le cœur d’exécution pour des tâches plus rapides :
+            <strong>pool HTTP partagé</strong> keep-alive/TCP_NODELAY, <strong>préfixe système
+            stable</strong> compatible prompt caching (contexte dynamique dans le dernier message
+            utilisateur, <code>cache_control</code> Anthropic), <strong>socle de 15 outils</strong>
+            au lieu de 41, <strong>échec rapide</strong> des outils sur erreur déterministe,
+            <strong>parallélisation partielle</strong> des lectures, recherches mémoire/auto-RAG et
+            découverte d’outils concurrentes, <strong>cache de lecture</strong> par fichier,
+            <strong>compaction déterministe</strong> et <strong>streaming par lots</strong>.
+            La version conserve le Task Engine unique et les rôles Dots consultatifs rapides de 2.44.0.          </p>
 
           <div class="grid-2">
             <div class="card accent">
@@ -1090,7 +1089,7 @@
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 3 / 36</span>
         </div>
       </div>
@@ -1100,7 +1099,7 @@
     <section class="page avant-propos-suite">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Avant-propos · Nouveautés (suite)</span>
         </div>
         <div class="content">
@@ -1206,7 +1205,7 @@
 curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash
 
 # Vérifier l'installation
-glm --version   # glm 2.44.0
+glm --version   # glm 2.45.0
 glm doctor      # matériel, Ollama, agents, outils</pre>
               <p class="muted" style="font-size:8pt;margin-top:1.8mm">
                 Options : <code>--dry-run</code>, <code>--skip-models</code>,
@@ -1246,12 +1245,12 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
 
           <div class="callout tip" style="margin-top:2mm">
-            <strong>Qualité 2.44.0 :</strong> 809 tests Rust, 430 tests front, 89 tests E2E,
+            <strong>Qualité 2.45.0 :</strong> 812 tests Rust, 430 tests front, 89 tests E2E,
             lint/clippy et audits OK. Releases signées GPG et Minisign.
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 4 / 36</span>
         </div>
       </div>
@@ -1261,7 +1260,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 01 · Découvrir GLM Desktop</span>
         </div>
         <div class="content">
@@ -1374,7 +1373,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 5 / 36</span>
         </div>
       </div>
@@ -1384,7 +1383,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 02 · L'interface en un coup d'œil</span>
         </div>
         <div class="content">
@@ -1456,7 +1455,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 6 / 36</span>
         </div>
       </div>
@@ -1466,7 +1465,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 02 · Suite — Mode Essentiel / Avancé</span>
         </div>
         <div class="content">
@@ -1545,7 +1544,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 7 / 36</span>
         </div>
       </div>
@@ -1555,7 +1554,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page chat-guide-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 03 · Converser efficacement</span>
         </div>
         <div class="content">
@@ -1638,7 +1637,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 8 / 36</span>
         </div>
       </div>
@@ -1648,7 +1647,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page palette-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 04 · Palette Ctrl+K et raccourcis</span>
         </div>
         <div class="content">
@@ -1746,7 +1745,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 9 / 36</span>
         </div>
       </div>
@@ -1756,7 +1755,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 05 · Bots compagnons (Dots)</span>
         </div>
         <div class="content">
@@ -1859,7 +1858,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 10 / 36</span>
         </div>
       </div>
@@ -1869,7 +1868,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 06 · Compétences intégrées</span>
         </div>
         <div class="content">
@@ -1959,7 +1958,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 11 / 36</span>
         </div>
       </div>
@@ -1969,7 +1968,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 07 · Serveurs MCP et outils d'agent</span>
         </div>
         <div class="content">
@@ -2078,7 +2077,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 12 / 36</span>
         </div>
       </div>
@@ -2088,7 +2087,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 07 · Suite — Routage sûr et approbations</span>
         </div>
         <div class="content">
@@ -2164,7 +2163,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 13 / 36</span>
         </div>
       </div>
@@ -2174,7 +2173,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 08 · Connexions aux services</span>
         </div>
         <div class="content">
@@ -2268,7 +2267,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 14 / 36</span>
         </div>
       </div>
@@ -2278,7 +2277,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 09 · Studio Git, fichiers et checkpoints</span>
         </div>
         <div class="content">
@@ -2377,7 +2376,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 15 / 36</span>
         </div>
       </div>
@@ -2387,7 +2386,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 10 · Missions internes</span>
         </div>
         <div class="content">
@@ -2460,7 +2459,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 16 / 36</span>
         </div>
       </div>
@@ -2470,7 +2469,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 10 · Suite — Lancer et suivre une mission</span>
         </div>
         <div class="content">
@@ -2558,7 +2557,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 17 / 36</span>
         </div>
       </div>
@@ -2568,7 +2567,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 11 · Flotte d'agents et sous-agents</span>
         </div>
         <div class="content">
@@ -2624,7 +2623,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               </ul>
             </div>
             <div class="card">
-              <h3>Registre 2.44.0</h3>
+              <h3>Registre 2.45.0</h3>
               <p>
                 Les 17 adaptateurs intégrés sont tous routables et validés par une mission réelle
                 dans le registre. Les agents exigeant un compte éditeur (Amp, Cursor CLI, Kiro
@@ -2647,7 +2646,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 18 / 36</span>
         </div>
       </div>
@@ -2657,7 +2656,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 12 · Planificateur, benchmark et modèles locaux</span>
         </div>
         <div class="content">
@@ -2743,7 +2742,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 19 / 36</span>
         </div>
       </div>
@@ -2753,7 +2752,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 13 · Automatisations et bibliothèque de prompts</span>
         </div>
         <div class="content">
@@ -2817,7 +2816,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 20 / 36</span>
         </div>
       </div>
@@ -2827,7 +2826,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page documents-guide-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 14 · Documents et RAG local</span>
         </div>
         <div class="content">
@@ -2907,7 +2906,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 21 / 36</span>
         </div>
       </div>
@@ -2917,7 +2916,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 15 · Images et Galerie</span>
         </div>
         <div class="content">
@@ -2984,7 +2983,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 22 / 36</span>
         </div>
       </div>
@@ -2994,7 +2993,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 16 · Voix et conversation continue</span>
         </div>
         <div class="content">
@@ -3068,7 +3067,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 23 / 36</span>
         </div>
       </div>
@@ -3078,7 +3077,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 17 · Mémoire et données</span>
         </div>
         <div class="content">
@@ -3151,7 +3150,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 24 / 36</span>
         </div>
       </div>
@@ -3161,7 +3160,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 18 · Coûts et budgets</span>
         </div>
         <div class="content">
@@ -3233,7 +3232,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 25 / 36</span>
         </div>
       </div>
@@ -3243,7 +3242,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 19 · Réglages : Général, Apparence et Providers</span>
         </div>
         <div class="content">
@@ -3299,7 +3298,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 26 / 36</span>
         </div>
       </div>
@@ -3309,7 +3308,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 19 · Suite — Les 18 sections de réglages</span>
         </div>
         <div class="content">
@@ -3361,7 +3360,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 27 / 36</span>
         </div>
       </div>
@@ -3371,7 +3370,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 20 · Computer Use sur Wayland</span>
         </div>
         <div class="content">
@@ -3440,7 +3439,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 28 / 36</span>
         </div>
       </div>
@@ -3450,7 +3449,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page security-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 21 · Sécurité, confidentialité et sauvegardes</span>
         </div>
         <div class="content">
@@ -3499,7 +3498,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <thead>
               <tr>
                 <th style="width: 22%">Élément</th>
-                <th>Statut en 2.44.0</th>
+                <th>Statut en 2.45.0</th>
               </tr>
             </thead>
             <tbody>
@@ -3518,7 +3517,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 29 / 36</span>
         </div>
       </div>
@@ -3528,7 +3527,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 22 · Import, export, CLI glm et serveur local</span>
         </div>
         <div class="content">
@@ -3597,7 +3596,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 30 / 36</span>
         </div>
       </div>
@@ -3607,7 +3606,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Chapitre 23 · Dépannage et diagnostic</span>
         </div>
         <div class="content">
@@ -3673,7 +3672,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 31 / 36</span>
         </div>
       </div>
@@ -3683,7 +3682,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Annexe A · 1/2 — Les 36 compétences intégrées</span>
         </div>
         <div class="content">
@@ -3717,7 +3716,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 32 / 36</span>
         </div>
       </div>
@@ -3727,7 +3726,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Annexe A · 2/2 — Les 36 compétences intégrées</span>
         </div>
         <div class="content">
@@ -3761,7 +3760,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 33 / 36</span>
         </div>
       </div>
@@ -3771,7 +3770,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Annexe B · Bots prédéfinis</span>
         </div>
         <div class="content">
@@ -3826,7 +3825,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 34 / 36</span>
         </div>
       </div>
@@ -3836,7 +3835,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Annexe B · Suite — Les 17 adaptateurs de la flotte</span>
         </div>
         <div class="content">
@@ -3912,7 +3911,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 35 / 36</span>
         </div>
       </div>
@@ -3922,7 +3921,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.44.0</span>
+          <span class="brand">GLM Desktop 2.45.0</span>
           <span>Annexe C · Checklist de démarrage et glossaire</span>
         </div>
         <div class="content">
@@ -3937,7 +3936,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card">
               <h3>Checklist de démarrage</h3>
               <p style="font-size:8.5pt">
-                ✓ <code>glm --version</code> répond <code>glm 2.44.0</code> et
+                ✓ <code>glm --version</code> répond <code>glm 2.45.0</code> et
                 <code>glm doctor</code> est OK.
               </p>
               <p style="font-size:8.5pt">
@@ -4017,7 +4016,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.44.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.45.0 — Mode d'emploi</span>
           <span>Page 36 / 36</span>
         </div>
       </div>

@@ -280,7 +280,36 @@ async fn execute_raw(
                 path,
                 "Fichier sensible protégé : accès interdit.",
             )?;
-            sandbox.read_text(path).map_err(|error| error.to_string())?
+            let resolved = sandbox.resolve(path).map_err(|error| error.to_string())?;
+            let signature = std::fs::metadata(&resolved).ok().map(|metadata| {
+                let mtime = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|duration| duration.as_nanos() as i128)
+                    .unwrap_or(0);
+                (mtime, metadata.len())
+            });
+            let cache_key = resolved.to_string_lossy().to_string();
+            if let Some((mtime, size)) = signature {
+                if let Ok(cache) = state.file_read_cache.lock() {
+                    if let Some((cached_mtime, cached_size, text)) = cache.get(&cache_key) {
+                        if *cached_mtime == mtime && *cached_size == size {
+                            return Ok(text.clone());
+                        }
+                    }
+                }
+            }
+            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+            if let Some((mtime, size)) = signature {
+                if let Ok(mut cache) = state.file_read_cache.lock() {
+                    if cache.len() >= 256 {
+                        cache.clear();
+                    }
+                    cache.insert(cache_key, (mtime, size, text.clone()));
+                }
+            }
+            text
         }
         "read_file_range" => {
             let path = arguments

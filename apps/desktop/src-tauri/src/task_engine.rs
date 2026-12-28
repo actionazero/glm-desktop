@@ -260,42 +260,61 @@ pub struct ParallelCallOutcome {
     pub injection_excerpt: Option<String>,
 }
 
+/// Vrai si un appel individuel est une lecture sûre, autorisée, sans
+/// approbation ni liste noire.
+fn is_parallel_safe_call(
+    state: &AppState,
+    definitions: &[crate::tools::ToolSpec],
+    allowed_tools: Option<&[String]>,
+    call: &ToolCall,
+) -> bool {
+    let allowed = allowed_tools
+        .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
+        .unwrap_or(true);
+    if !allowed {
+        return false;
+    }
+    let Some(spec) = definitions
+        .iter()
+        .find(|spec| spec.definition.name == call.name)
+    else {
+        return false;
+    };
+    if !crate::tools::parallel_safe(&call.name) || crate::approvals::is_blacklisted(state, spec) {
+        return false;
+    }
+    let verdict = crate::tools::classify(state, spec, &call.arguments);
+    let safe_class = matches!(
+        verdict.as_ref().map(|value| value.class),
+        None | Some(glm_tools::security::SecurityClass::Safe)
+    );
+    safe_class && !crate::tools::approval_required(state, spec, &call.arguments, verdict.as_ref())
+}
+
+/// Longueur du préfixe contigu de lectures sûres au début d'un lot.
+pub fn parallel_safe_prefix_len(
+    state: &AppState,
+    definitions: &[crate::tools::ToolSpec],
+    allowed_tools: Option<&[String]>,
+    calls: &[ToolCall],
+) -> usize {
+    calls
+        .iter()
+        .take_while(|call| is_parallel_safe_call(state, definitions, allowed_tools, call))
+        .count()
+}
+
 /// Vrai si tous les appels du tour sont des lectures sûres, autorisées par le
 /// rôle, sans approbation ni liste noire : elles peuvent partir en parallèle.
+#[cfg(test)]
 pub fn can_parallelize_tool_calls(
     state: &AppState,
     definitions: &[crate::tools::ToolSpec],
     allowed_tools: Option<&[String]>,
     calls: &[ToolCall],
 ) -> bool {
-    if calls.len() <= 1 {
-        return false;
-    }
-    calls.iter().all(|call| {
-        let allowed = allowed_tools
-            .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
-            .unwrap_or(true);
-        if !allowed {
-            return false;
-        }
-        let Some(spec) = definitions
-            .iter()
-            .find(|spec| spec.definition.name == call.name)
-        else {
-            return false;
-        };
-        if !crate::tools::parallel_safe(&call.name) || crate::approvals::is_blacklisted(state, spec)
-        {
-            return false;
-        }
-        let verdict = crate::tools::classify(state, spec, &call.arguments);
-        let safe_class = matches!(
-            verdict.as_ref().map(|value| value.class),
-            None | Some(glm_tools::security::SecurityClass::Safe)
-        );
-        safe_class
-            && !crate::tools::approval_required(state, spec, &call.arguments, verdict.as_ref())
-    })
+    calls.len() > 1
+        && parallel_safe_prefix_len(state, definitions, allowed_tools, calls) == calls.len()
 }
 
 /// Exécute en parallèle un lot de lectures sûres et renvoie les résultats par
@@ -318,10 +337,11 @@ pub async fn execute_parallel_tool_calls(
         let arguments = call.arguments.clone();
         let call_id = call.id.clone();
         set.spawn(async move {
-            let outcome = crate::resilience::retry_with_clock(MAX_ATTEMPTS, &TokioClock, |_| {
-                crate::tools::execute_detailed(&state, &spec, &arguments)
-            })
-            .await;
+            let outcome =
+                crate::resilience::retry_tool_with_clock(MAX_ATTEMPTS, &TokioClock, |_| {
+                    crate::tools::execute_detailed(&state, &spec, &arguments)
+                })
+                .await;
             let result = match outcome {
                 Ok(execution) => ParallelCallOutcome {
                     text: Some(execution.text),
@@ -449,6 +469,24 @@ mod tests {
             &definitions,
             None,
             &reads
+        ));
+        let mixed = vec![
+            call("read_file", serde_json::json!({ "path": "a.txt" })),
+            call("list_directory", serde_json::json!({ "path": "." })),
+            call(
+                "write_file",
+                serde_json::json!({ "path": "a.txt", "content": "x" }),
+            ),
+        ];
+        assert_eq!(
+            parallel_safe_prefix_len(&state, &definitions, None, &mixed),
+            2
+        );
+        assert!(!can_parallelize_tool_calls(
+            &state,
+            &definitions,
+            None,
+            &mixed
         ));
         let writes = vec![
             call("read_file", serde_json::json!({ "path": "a.txt" })),
