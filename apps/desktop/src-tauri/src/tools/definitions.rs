@@ -861,7 +861,11 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                 parameters: schema(
                     json!({
                         "query": { "type": "string" },
-                        "top_k": { "type": "number" }
+                        "top_k": { "type": "number" },
+                        "collection": {
+                            "type": "string",
+                            "description": "Collection optionnelle pour restreindre la recherche (par défaut la collection RAG configurée)."
+                        }
                     }),
                     vec!["query"],
                 ),

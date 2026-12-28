@@ -1176,6 +1176,31 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.41.0 — Verrouillage applicatif, missions planifiées, webhooks sortants, collections Documents, comparateur
+
+- Verrouillage : module `app_lock` (phrase secrète ≥ 8 caractères dans le Secret Service, réglages
+  `security.appLockEnabled`/`security.appLockIdleMin`, commandes `app_lock_status/enable/disable/verify`
+  avec limitation des tentatives), écran de verrouillage, verrouillage manuel (barre latérale, palette),
+  verrouillage automatique par inactivité et au démarrage.
+- Missions planifiées : schéma **v49** (`scheduled_missions`), module DB `db_scheduled_missions`,
+  commandes `mission_schedule_list/create/cancel/reschedule`, boucle `commands_scheduled::spawn_scheduler`
+  (toutes les 15 s, reprise au redémarrage, lancement avec le plan exact via
+  `MissionRuntime::start_with_plan`), événement `mission://scheduled`, bouton « Planifier » dans
+  l'aperçu du plan et panneau « Missions planifiées ».
+- Webhooks sortants : action d'automatisation `webhook` (`actionConfig.url`, `timeoutSec`), jeton
+  Bearer dans le Secret Service (`automation-outgoing/<id>`), envoi POST JSON avec contexte du
+  déclencheur (`execute_webhook_action`), audit et historique des runs, test
+  `automation_outgoing_test`, commandes de gestion du jeton.
+- Collections de documents : schéma **v49** (`document_tags`), `Document.tags`, normalisation
+  (minuscules, 8 max, 32 caractères), édition groupée (`documents_set_tags`, `documents_bulk_tag`),
+  filtre bibliothèque et filtres SQL `search_document_chunks_fts_collection`/
+  `document_chunk_vectors_collection`, réglage `documents.autoRagCollection` appliqué à l'auto-RAG,
+  aux passages injectés et à `rag_search` (argument `collection` optionnel).
+- Comparateur de modèles : module `compare` (`CompareManager`, événements `compare://delta`/
+  `compare://done`, `model_compare_start/cancel/save_session`) avec providers métrés, latence,
+  premier jeton, tokens et coût indicatif ; modal côte à côte (chat/topbar/palette) et bouton
+  « Continuer dans une conversation ».
+
 ## 2.40.0 — Modèles Ollama, instructions AGENTS.md, sessions épinglées, dossiers surveillés, Doctor enrichi
 
 - Modèles locaux : module `ollama_manager` (statut `/api/tags` avec tailles, quantification,

@@ -152,6 +152,7 @@ describe("Documents — bibliothèque RAG", () => {
       topK: 8,
       documentId: null,
       kind: null,
+      tag: null,
     });
     fireEvent.click(screen.getByTestId("documents-result-copy-chunk-1"));
     await waitFor(() =>
@@ -328,6 +329,7 @@ describe("Documents — bibliothèque RAG", () => {
         topK: 20,
         documentId: "doc-1",
         kind: null,
+        tag: null,
       }),
     );
     const history = await screen.findByTestId("documents-search-history");
@@ -415,6 +417,7 @@ describe("Documents — bibliothèque RAG", () => {
         topK: 8,
         documentId: null,
         kind: "md",
+        tag: null,
       }),
     );
     expect(await screen.findByTestId("documents-result-group-doc-1")).toBeTruthy();

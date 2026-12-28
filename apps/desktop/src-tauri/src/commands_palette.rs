@@ -624,6 +624,36 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
             "language langue francais english",
         ),
         (
+            "action:compare-models",
+            if english {
+                "Compare two models"
+            } else {
+                "Comparer deux modèles"
+            },
+            if english {
+                "Send the same prompt to two models side by side"
+            } else {
+                "Envoyer le même prompt à deux modèles côte à côte"
+            },
+            "compare-models",
+            "compare models comparateur deux modeles a/b",
+        ),
+        (
+            "action:lock-app",
+            if english {
+                "Lock the application"
+            } else {
+                "Verrouiller l'application"
+            },
+            if english {
+                "Require the app passphrase again"
+            } else {
+                "Redemander la phrase secrète de l'application"
+            },
+            "lock-app",
+            "lock verrouiller securite phrase",
+        ),
+        (
             "action:clear-documents-history",
             if english {
                 "Clear Documents search history"

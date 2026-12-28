@@ -279,6 +279,7 @@ export interface DocumentRecord {
   createdAt: number;
   updatedAt: number;
   indexedAt: number | null;
+  tags?: string[];
 }
 
 /** Dossier local surveillé pour l'indexation automatique des documents. */
@@ -1030,6 +1031,59 @@ export interface MissionRequest {
   processedAt: number | null;
 }
 
+/** Mission planifiée (exécution différée d'un plan validé). */
+export interface ScheduledMission {
+  id: string;
+  goal: string;
+  repo: string;
+  acceptance: string;
+  verifyCommand: string | null;
+  budgetUsd: number | null;
+  plan: MissionTemplatePlan;
+  critique: PlanCritique | null;
+  runAt: number;
+  status: "pending" | "launched" | "failed" | "canceled" | string;
+  missionId: string | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Statut du verrouillage de l'application. */
+export interface LockStatus {
+  enabled: boolean;
+  configured: boolean;
+  idleMinutes: number;
+}
+
+/** Cible de comparaison de modèles. */
+export interface CompareTarget {
+  providerId: string;
+  model: string;
+}
+
+export interface CompareDelta {
+  comparisonId: string;
+  side: "a" | "b";
+  delta: string;
+  thinking: boolean;
+}
+
+export interface CompareDone {
+  comparisonId: string;
+  side: "a" | "b";
+  providerId: string;
+  model: string;
+  content: string;
+  reasoning: string;
+  usage: Usage;
+  latencyMs: number;
+  firstTokenMs: number | null;
+  stopped: boolean;
+  costUsd: number;
+  error: string | null;
+}
+
 export interface PlanCritique {
   verdict: string;
   summary: string;
@@ -1544,9 +1598,11 @@ export interface AutomationActionConfig {
   acceptance?: string;
   verifyCommand?: string;
   budgetUsd?: number;
+  url?: string;
+  timeoutSec?: number;
 }
 
-export type AutomationActionKind = "prompt" | "mission";
+export type AutomationActionKind = "prompt" | "mission" | "webhook";
 
 export interface WebhookInfo {
   url: string;
@@ -1798,6 +1854,9 @@ export const IPC_EVENTS = {
   agentStatus: "agent://status",
   costUpdate: "cost://update",
   documentsProgress: "documents://progress",
+  missionScheduled: "mission://scheduled",
+  compareDelta: "compare://delta",
+  compareDone: "compare://done",
   imagesGenerated: "images://generated",
   imagesJob: "images://job",
   voiceState: "voice://state",

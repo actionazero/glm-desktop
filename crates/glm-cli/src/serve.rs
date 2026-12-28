@@ -867,7 +867,7 @@ mod tests {
         let health = backend.health().await;
         assert_eq!(
             health.get("schemaVersion").and_then(|v| v.as_u64()),
-            Some(48)
+            Some(49)
         );
         let verify = backend.audit_verify().await.expect("verify");
         assert_eq!(verify.get("ok").and_then(|v| v.as_bool()), Some(true));

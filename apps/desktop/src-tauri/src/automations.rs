@@ -792,6 +792,11 @@ impl AutomationManager {
                 .await;
             return;
         }
+        if automation.action_kind == "webhook" {
+            self.execute_webhook_action(&app, &state, &automation, &run_id, context.as_deref())
+                .await;
+            return;
+        }
         let profile = match automation.profile_id.as_deref() {
             Some(id) => match state.db.get_subagent_profile(id) {
                 Ok(Some(profile)) if profile.active => Some(profile),
@@ -1074,6 +1079,129 @@ impl AutomationManager {
 }
 
 impl AutomationManager {
+    async fn execute_webhook_action(
+        &self,
+        app: &AppHandle,
+        state: &AppState,
+        automation: &glm_memory::Automation,
+        run_id: &str,
+        context: Option<&str>,
+    ) {
+        let config = &automation.action_config;
+        let url = match config
+            .get("url")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            Some(url) => match validate_outgoing_url(url) {
+                Ok(url) => url,
+                Err(error) => {
+                    finish(
+                        state,
+                        app,
+                        run_id,
+                        &automation.id,
+                        "failed",
+                        "",
+                        Some(&error),
+                    );
+                    return;
+                }
+            },
+            None => {
+                finish(
+                    state,
+                    app,
+                    run_id,
+                    &automation.id,
+                    "failed",
+                    "",
+                    Some("Webhook sortant : URL manquante (actionConfig.url)."),
+                );
+                return;
+            }
+        };
+        let timeout = outgoing_timeout(config);
+        let token = crate::secrets::load(&outgoing_token_account(&automation.id))
+            .ok()
+            .flatten()
+            .filter(|value| !value.trim().is_empty());
+        let payload = serde_json::json!({
+            "event": "automation.run",
+            "source": "glm-desktop",
+            "automationId": automation.id,
+            "runId": run_id,
+            "automationName": automation.name,
+            "description": automation.description,
+            "prompt": automation.prompt,
+            "trigger": automation.trigger_kind,
+            "context": context.map(|value| value.chars().take(8_000).collect::<String>()),
+            "startedAt": now_ms(),
+        });
+        let payload_text = payload.to_string();
+        let result =
+            send_outgoing_webhook(&url, token.as_deref(), timeout, &payload_text, None).await;
+        let audit_url = sanitized_url_for_audit(&url).unwrap_or_else(|| "URL invalide".to_string());
+        match result {
+            Ok(outcome) if outcome.ok => {
+                let summary = format!(
+                    "Webhook sortant envoyé ({audit_url}) : HTTP {} en {} ms",
+                    outcome.status_code, outcome.duration_ms
+                );
+                let _ = state.db.record_audit_event(
+                    "automation",
+                    "outgoing_webhook",
+                    &format!(
+                        "{} → {} HTTP {}",
+                        automation.id, audit_url, outcome.status_code
+                    ),
+                );
+                finish(state, app, run_id, &automation.id, "done", &summary, None);
+            }
+            Ok(outcome) => {
+                let error = format!(
+                    "Webhook sortant ({audit_url}) : HTTP {} — {}",
+                    outcome.status_code,
+                    truncate_output(outcome.body.trim())
+                );
+                let _ = state.db.record_audit_event(
+                    "automation",
+                    "outgoing_webhook_failed",
+                    &format!(
+                        "{} → {} HTTP {}",
+                        automation.id, audit_url, outcome.status_code
+                    ),
+                );
+                finish(
+                    state,
+                    app,
+                    run_id,
+                    &automation.id,
+                    "failed",
+                    "",
+                    Some(&error),
+                );
+            }
+            Err(error) => {
+                let _ = state.db.record_audit_event(
+                    "automation",
+                    "outgoing_webhook_failed",
+                    &format!("{} → {} : {}", automation.id, audit_url, error),
+                );
+                finish(
+                    state,
+                    app,
+                    run_id,
+                    &automation.id,
+                    "failed",
+                    "",
+                    Some(&error),
+                );
+            }
+        }
+    }
+
     async fn execute_mission_action(
         &self,
         app: &AppHandle,
@@ -1649,6 +1777,127 @@ pub fn webhook_url(port: u16, automation_id: &str) -> String {
     )
 }
 
+pub fn outgoing_token_account(automation_id: &str) -> String {
+    format!("automation-outgoing/{automation_id}")
+}
+
+pub fn set_outgoing_token(automation_id: &str, token: &str) -> Result<(), String> {
+    let token = token.trim();
+    if token.is_empty() {
+        return clear_outgoing_token(automation_id);
+    }
+    crate::secrets::store(
+        &outgoing_token_account(automation_id),
+        &format!("GLM Desktop — webhook sortant ({automation_id})"),
+        token,
+    )
+}
+
+pub fn clear_outgoing_token(automation_id: &str) -> Result<(), String> {
+    crate::secrets::delete(&outgoing_token_account(automation_id))
+}
+
+pub fn outgoing_token_configured(automation_id: &str) -> bool {
+    crate::secrets::load(&outgoing_token_account(automation_id))
+        .ok()
+        .flatten()
+        .is_some_and(|value| !value.trim().is_empty())
+}
+
+/// Valide une URL de webhook sortant (http/https uniquement, 2048 caractères max).
+pub fn validate_outgoing_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("URL du webhook sortant manquante.".into());
+    }
+    if raw.len() > 2048 {
+        return Err("URL du webhook sortant trop longue (2048 caractères max).".into());
+    }
+    let parsed = url::Url::parse(raw).map_err(|error| format!("URL invalide : {error}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Le webhook sortant doit utiliser http ou https.".into());
+    }
+    if parsed.host_str().unwrap_or("").is_empty() {
+        return Err("URL du webhook sortant sans hôte.".into());
+    }
+    Ok(parsed.to_string())
+}
+
+pub fn sanitized_url_for_audit(raw: &str) -> Option<String> {
+    let parsed = url::Url::parse(raw).ok()?;
+    let host = parsed.host_str()?;
+    let mut value = format!("{}://{host}", parsed.scheme());
+    if let Some(port) = parsed.port() {
+        value.push_str(&format!(":{port}"));
+    }
+    value.push_str(parsed.path());
+    Some(value)
+}
+
+pub fn outgoing_timeout(config: &Value) -> u64 {
+    config
+        .get("timeoutSec")
+        .and_then(Value::as_u64)
+        .unwrap_or(10)
+        .clamp(1, 30)
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OutgoingWebhookResult {
+    pub status_code: u16,
+    pub ok: bool,
+    pub duration_ms: i64,
+    pub body: String,
+}
+
+/// Envoie un POST JSON vers un webhook sortant (jeton Bearer optionnel).
+pub async fn send_outgoing_webhook(
+    url: &str,
+    token: Option<&str>,
+    timeout_secs: u64,
+    payload_body: &str,
+    cancel: Option<&CancellationToken>,
+) -> Result<OutgoingWebhookResult, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(timeout_secs.clamp(1, 30)))
+        .build()
+        .map_err(|error| format!("Client HTTP : {error}"))?;
+    let mut request = client
+        .post(url)
+        .header("Content-Type", "application/json")
+        .header("User-Agent", "GLM-Desktop-Webhook/1.0")
+        .body(payload_body.to_string());
+    if let Some(token) = token.map(str::trim).filter(|value| !value.is_empty()) {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    let started = Instant::now();
+    let response = match cancel {
+        Some(cancel) => {
+            tokio::select! {
+                _ = cancel.cancelled() => return Err("Envoi du webhook sortant annulé.".into()),
+                result = request.send() => result,
+            }
+        }
+        None => request.send().await,
+    }
+    .map_err(|error| format!("Webhook sortant injoignable ({url}) : {error}"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .unwrap_or_default()
+        .chars()
+        .take(500)
+        .collect::<String>();
+    Ok(OutgoingWebhookResult {
+        status_code: status.as_u16(),
+        ok: status.is_success(),
+        duration_ms: started.elapsed().as_millis() as i64,
+        body,
+    })
+}
+
 pub fn webhook_token_account(automation_id: &str) -> String {
     format!("webhook/{automation_id}")
 }
@@ -2049,5 +2298,28 @@ mod tests {
             "conditions": [{ "path": "event", "op": "inconnu", "value": "x" }]
         }))
         .is_err());
+    }
+    #[test]
+    fn validates_outgoing_webhook_urls_and_timeouts() {
+        assert_eq!(
+            validate_outgoing_url(" https://example.test/hook?x=1 ").expect("url"),
+            "https://example.test/hook?x=1"
+        );
+        assert!(validate_outgoing_url("http://127.0.0.1:9000/hook").is_ok());
+        assert!(validate_outgoing_url("ftp://example.test/hook").is_err());
+        assert!(validate_outgoing_url("javascript:alert(1)").is_err());
+        assert!(validate_outgoing_url("").is_err());
+        assert!(
+            validate_outgoing_url(&format!("https://example.test/{}", "a".repeat(2048))).is_err()
+        );
+        assert_eq!(outgoing_timeout(&json!({})), 10);
+        assert_eq!(outgoing_timeout(&json!({ "timeoutSec": 120 })), 30);
+        assert_eq!(outgoing_timeout(&json!({ "timeoutSec": 0 })), 1);
+        assert_eq!(
+            sanitized_url_for_audit("https://user:pass@example.test:8443/hook?token=secret#frag")
+                .as_deref(),
+            Some("https://example.test:8443/hook")
+        );
+        assert_eq!(outgoing_token_account("abc"), "automation-outgoing/abc");
     }
 }

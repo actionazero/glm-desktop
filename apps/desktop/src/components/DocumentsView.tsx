@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -133,6 +134,10 @@ export function DocumentsView() {
   const [sortBy, setSortBy] = useState<"name" | "date" | "size" | "type">("name");
   const [statusFilter, setStatusFilter] = useState("all");
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+  const [tagFilter, setTagFilter] = useState("all");
+  const [tagDialogOpen, setTagDialogOpen] = useState(false);
+  const [tagDraft, setTagDraft] = useState("");
+  const [tagBusy, setTagBusy] = useState(false);
   const [progress, setProgress] = useState<Record<string, DocumentProgress>>({});
   const citation = useDocumentsStore((state) => state.citation);
   const setCitation = useDocumentsStore((state) => state.setCitation);
@@ -162,9 +167,23 @@ export function DocumentsView() {
     void refresh();
   }, [refresh]);
 
+  const allTags = useMemo(
+    () =>
+      Array.from(new Set(documents.flatMap((document) => document.tags ?? []))).sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    [documents],
+  );
+
+  useEffect(() => {
+    if (tagFilter !== "all" && !allTags.includes(tagFilter)) setTagFilter("all");
+  }, [allTags, tagFilter]);
+
   const displayedDocuments = useMemo(() => {
     const filtered = documents.filter(
-      (document) => statusFilter === "all" || document.status === statusFilter,
+      (document) =>
+        (statusFilter === "all" || document.status === statusFilter) &&
+        (tagFilter === "all" || (document.tags ?? []).includes(tagFilter)),
     );
     return [...filtered].sort((left, right) => {
       switch (sortBy) {
@@ -178,7 +197,7 @@ export function DocumentsView() {
           return left.name.localeCompare(right.name);
       }
     });
-  }, [documents, sortBy, statusFilter]);
+  }, [documents, sortBy, statusFilter, tagFilter]);
 
   useEffect(() => {
     setSelectedIds((current) => {
@@ -439,6 +458,7 @@ export function DocumentsView() {
         topK,
         documentId,
         kind: kindFilter === "all" ? null : kindFilter,
+        tag: tagFilter === "all" ? null : tagFilter,
       });
       setResults(hits);
       setHistory((current) => {
@@ -489,6 +509,44 @@ export function DocumentsView() {
       setError(null);
     } catch (exportError) {
       setError(errorMessage(exportError));
+    }
+  }
+
+  async function applyBulkTag(action: "add" | "remove" | "replace") {
+    if (selectedIds.size === 0 || tagBusy) return;
+    const tags = tagDraft
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (tags.length === 0 && action !== "replace") {
+      setError(t("documents.tagsRequired"));
+      return;
+    }
+    setTagBusy(true);
+    setError(null);
+    try {
+      const count = await invoke<number>("documents_bulk_tag", {
+        documentIds: [...selectedIds],
+        tags,
+        action,
+      });
+      setNotice(
+        t(
+          action === "add"
+            ? "documents.tagsAdded"
+            : action === "remove"
+              ? "documents.tagsRemoved"
+              : "documents.tagsReplaced",
+          { count },
+        ),
+      );
+      setTagDialogOpen(false);
+      setTagDraft("");
+      await refresh();
+    } catch (tagError) {
+      setError(errorMessage(tagError));
+    } finally {
+      setTagBusy(false);
     }
   }
 
@@ -660,6 +718,22 @@ export function DocumentsView() {
           </span>
           {document.error && <span className="document-error">{document.error}</span>}
           {live?.warning && <span className="document-warning">{live.warning}</span>}
+          {(document.tags ?? []).length > 0 && (
+            <div className="document-tags">
+              {(document.tags ?? []).map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`document-tag ${tagFilter === tag ? "is-active" : ""}`}
+                  onClick={() => setTagFilter(tag)}
+                  title={t("documents.filterByTag", { tag })}
+                >
+                  <Tag size={10} strokeWidth={1.8} />
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="document-actions">
           <button
@@ -1050,6 +1124,21 @@ export function DocumentsView() {
                 </select>
               </label>
               <label className="documents-inline-filter">
+                <span>{t("documents.collectionFilter")}</span>
+                <select
+                  value={tagFilter}
+                  onChange={(event) => setTagFilter(event.target.value)}
+                  data-testid="documents-tag-filter"
+                >
+                  <option value="all">{t("documents.allCollections")}</option>
+                  {allTags.map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="documents-inline-filter">
                 <span>{t("documents.sortLabel")}</span>
                 <select
                   value={sortBy}
@@ -1104,6 +1193,16 @@ export function DocumentsView() {
               >
                 <RefreshCw size={13} strokeWidth={1.5} />
                 {t("documents.reindexSelected")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                disabled={busy || selectedIds.size === 0}
+                onClick={() => setTagDialogOpen(true)}
+                data-testid="documents-bulk-tag"
+              >
+                <Tag size={13} strokeWidth={1.5} />
+                {t("documents.tagSelected")}
               </button>
               <button
                 type="button"
@@ -1166,6 +1265,75 @@ export function DocumentsView() {
         </div>
       )}
 
+      {tagDialogOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !tagBusy) setTagDialogOpen(false);
+          }}
+        >
+          <div
+            className="modal modal--small"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="documents-tag-title"
+            data-testid="documents-tag-dialog"
+          >
+            <header className="modal-header">
+              <h2 id="documents-tag-title">{t("documents.tagSelected")}</h2>
+            </header>
+            <div className="modal-body">
+              <p className="modal-text">
+                {t("documents.tagDialogHint", { count: selectedIds.size })}
+              </p>
+              <label className="field">
+                <span>{t("documents.tagsLabel")}</span>
+                <input
+                  value={tagDraft}
+                  placeholder={t("documents.tagsPlaceholder")}
+                  onChange={(event) => setTagDraft(event.target.value)}
+                  data-testid="documents-tag-input"
+                />
+              </label>
+              {error && (
+                <p className="settings-warning" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="modal-actions documents-tag-actions">
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  disabled={tagBusy}
+                  onClick={() => void applyBulkTag("remove")}
+                  data-testid="documents-tag-remove"
+                >
+                  {t("documents.tagsRemove")}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  disabled={tagBusy}
+                  onClick={() => void applyBulkTag("replace")}
+                  data-testid="documents-tag-replace"
+                >
+                  {t("documents.tagsReplace")}
+                </button>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={tagBusy}
+                  onClick={() => void applyBulkTag("add")}
+                  data-testid="documents-tag-add"
+                >
+                  {t("documents.tagsAdd")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <ConfirmDialog
         open={pendingDelete !== null}
         title={t("documents.deleteTitle")}

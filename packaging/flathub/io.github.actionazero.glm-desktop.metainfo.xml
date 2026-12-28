@@ -85,6 +85,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.41.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Application lock with Secret Service passphrase, manual lock and configurable idle auto-lock</li>
+          <li>Scheduled missions with persistent plan queue, reschedule and cancel (schema v49)</li>
+          <li>Outgoing webhooks automation action with Bearer token, test and audit</li>
+          <li>Document collections with bulk tagging, filtering and collection-scoped RAG (schema v49)</li>
+          <li>Side-by-side model comparator with streaming, stats and continue in conversation</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.40.0" date="2026-12-28">
       <description>
         <ul>

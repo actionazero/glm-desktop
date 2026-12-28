@@ -11,6 +11,7 @@ import {
   FileText,
   FolderTree,
   Image as ImageIcon,
+  Lock,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -30,6 +31,7 @@ import type { ChatMessage, Session } from "@glm/shared";
 import { useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useMessageSearchStore } from "../store/search";
+import { useLockStore } from "../store/lock";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -198,6 +200,7 @@ export function Sidebar() {
   const setSessionPinned = useChatStore((state) => state.setSessionPinned);
   const setSessionArchived = useChatStore((state) => state.setSessionArchived);
   const bots = useChatStore((state) => state.bots);
+  const lockEnabled = useLockStore((state) => Boolean(state.status?.enabled));
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -540,6 +543,18 @@ export function Sidebar() {
           <Search size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.search")}</span>}
         </button>
+        {lockEnabled && (
+          <button
+            type="button"
+            className="sidebar-action"
+            title={t("nav.lock")}
+            onClick={() => useLockStore.getState().lock()}
+            data-testid="sidebar-lock"
+          >
+            <Lock size={18} strokeWidth={1.5} />
+            {!collapsed && <span>{t("nav.lock")}</span>}
+          </button>
+        )}
       </nav>
 
       {!collapsed && searchOpen && (

@@ -2,6 +2,69 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.41.0] — 2026-12-28
+
+### Ajouté
+- **Verrouillage de l’application** : module `app_lock` avec phrase secrète
+  (≥ 8 caractères) dans le Secret Service, réglages
+  `security.appLockEnabled`/`security.appLockIdleMin`, commandes
+  `app_lock_status`, `app_lock_enable`, `app_lock_disable`,
+  `app_lock_verify` (tentatives répétées ralenties) ; écran de verrouillage,
+  verrouillage manuel (barre latérale et palette Ctrl+K), verrouillage
+  automatique après inactivité (1–120 min) et au démarrage, configuration
+  dans Réglages → Confidentialité.
+- **Missions planifiées** : schéma SQLite **v49** (`scheduled_missions`) et
+  module `db_scheduled_missions` ; commandes `mission_schedule_create`,
+  `mission_schedule_list`, `mission_schedule_cancel`,
+  `mission_schedule_reschedule` ; boucle de planification persistante
+  (`mission://scheduled`) lançant le plan exact à l’échéance et au
+  redémarrage ; bouton « Planifier » dans l’aperçu du plan et panneau
+  « Missions planifiées » (report, annulation, lien vers la mission).
+- **Webhooks sortants** : action d’automatisation `webhook`
+  (`actionConfig.url`, `timeoutSec`), envoi POST JSON avec contexte du
+  déclencheur, jeton Bearer stocké dans le Secret Service
+  (`automation-outgoing/<id>`), audit et historique des runs, test
+  `automation_outgoing_test`, gestion du jeton (statut, définition,
+  effacement) et champs dédiés dans la fiche d’automatisation.
+- **Collections de documents** : schéma **v49** (`document_tags`),
+  `Document.tags` normalisé (minuscules, 8 max, 32 caractères),
+  `documents_set_tags`/`documents_bulk_tag` (ajouter, retirer, remplacer),
+  filtre par collection dans Documents, filtres SQL
+  `search_document_chunks_fts_collection` et
+  `document_chunk_vectors_collection`, réglage `documents.autoRagCollection`
+  appliqué à l’auto-RAG, aux passages injectés et à `rag_search` (argument
+  `collection` optionnel).
+- **Comparateur de modèles** : module `compare` (`CompareManager`,
+  `model_compare_start`, `model_compare_cancel`,
+  `model_compare_save_session`) avec événements `compare://delta` et
+  `compare://done` ; modal côte à côte (streaming simultané, latence,
+  premier jeton, jetons, coût indicatif), annulation, copie et
+  « Continuer dans une conversation », accessible depuis la barre
+  supérieure et la palette Ctrl+K.
+
+### Modifié
+- OpenAPI 3.1 (`2.41.0`, schéma 49), `docs/HEADLESS.md`,
+  `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF (36 pages) et pages `.io`
+  mis à jour ; tests Rust/Vitest/E2E 2.41 ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **797 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (414 tests) OK ;
+  `pnpm e2e` (76 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.41.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.41.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.41.0.cdx.json` (SBOM CycloneDX 1.5, détails à compléter),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.41.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.41.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.41.0-1 (à compléter).
+
 ## [2.40.0] — 2026-12-28
 
 ### Ajouté

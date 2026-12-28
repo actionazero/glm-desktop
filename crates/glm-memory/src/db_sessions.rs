@@ -227,6 +227,20 @@ impl Db {
         Ok(())
     }
 
+    pub fn set_message_provider_cost(
+        &self,
+        id: &str,
+        provider_id: Option<&str>,
+        cost_usd: Option<f64>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE messages SET provider_id = ?2, cost_usd = ?3 WHERE id = ?1",
+            params![id, provider_id, cost_usd],
+        )?;
+        Ok(())
+    }
+
     pub fn update_message_content(&self, id: &str, content: &str) -> Result<(), MemoryError> {
         let connection = self.lock()?;
         let updated = connection.execute(

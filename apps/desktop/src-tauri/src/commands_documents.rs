@@ -159,6 +159,7 @@ pub async fn documents_search(
     top_k: Option<u32>,
     document_id: Option<String>,
     kind: Option<String>,
+    tag: Option<String>,
 ) -> Result<Vec<DocumentHit>, String> {
     if query.trim().is_empty() {
         return Ok(Vec::new());
@@ -175,7 +176,64 @@ pub async fn documents_search(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    documents::search_filtered(&state.db, &query, limit, &config, document_id, kind).await
+    let tag = tag
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    documents::search_filtered_collection(&state.db, &query, limit, &config, document_id, kind, tag)
+        .await
+}
+
+#[tauri::command(async)]
+pub fn documents_tags_list(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    state.db.list_all_document_tags().map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn documents_set_tags(
+    state: State<'_, AppState>,
+    document_id: String,
+    tags: Vec<String>,
+) -> Result<Vec<String>, String> {
+    state
+        .db
+        .set_document_tags(&document_id, &tags)
+        .map_err(failure)
+}
+
+/// Ajoute, retire ou remplace des collections sur une sélection de documents.
+#[tauri::command(async)]
+pub fn documents_bulk_tag(
+    state: State<'_, AppState>,
+    document_ids: Vec<String>,
+    tags: Vec<String>,
+    action: String,
+) -> Result<usize, String> {
+    match action.as_str() {
+        "add" => state
+            .db
+            .add_document_tags(&document_ids, &tags)
+            .map_err(failure),
+        "remove" => state
+            .db
+            .remove_document_tags(&document_ids, &tags)
+            .map_err(failure),
+        "replace" => {
+            let normalized = glm_memory::normalize_document_tags(&tags);
+            let mut affected = 0usize;
+            for id in &document_ids {
+                if state.db.get_document(id).map_err(failure)?.is_some() {
+                    state
+                        .db
+                        .set_document_tags(id, &normalized)
+                        .map_err(failure)?;
+                    affected += 1;
+                }
+            }
+            Ok(affected)
+        }
+        other => Err(format!("Action d'étiquetage inconnue : {other}")),
+    }
 }
 
 /// Contenu d'un chunk cité (document + seq).

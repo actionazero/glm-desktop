@@ -4,9 +4,10 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::automations::{
-    self, clear_webhook_token, generate_webhook_token, next_scheduled_run, parse_trigger,
-    webhook_port, webhook_token_account, webhook_token_configured, webhook_url, TriggerSpec,
-    WebhookStatus, WEBHOOK_PORT_KEY,
+    self, clear_outgoing_token, clear_webhook_token, generate_webhook_token, next_scheduled_run,
+    outgoing_token_account, outgoing_token_configured, parse_trigger, send_outgoing_webhook,
+    set_outgoing_token, validate_outgoing_url, webhook_port, webhook_token_account,
+    webhook_token_configured, webhook_url, TriggerSpec, WebhookStatus, WEBHOOK_PORT_KEY,
 };
 use crate::state::AppState;
 
@@ -58,6 +59,19 @@ pub fn automation_save(
             return Err("Action mission : renseignez un objectif (goal ou prompt).".into());
         }
     }
+    if automation.action_kind == "webhook" {
+        let url = automation
+            .action_config
+            .get("url")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        validate_outgoing_url(url)?;
+    } else if automation.action_kind != "webhook" {
+        // Une automatisation non-webhook ne conserve pas de jeton sortant orphelin.
+        if let Some(id) = automation.id.as_deref() {
+            let _ = clear_outgoing_token(id);
+        }
+    }
     if automation
         .profile_id
         .as_deref()
@@ -96,6 +110,9 @@ pub fn automation_save(
     }
     if saved.trigger_kind != "webhook" {
         let _ = clear_webhook_token(&saved.id);
+    }
+    if saved.action_kind != "webhook" {
+        let _ = clear_outgoing_token(&saved.id);
     }
     let trigger_unchanged = existing
         .as_ref()
@@ -384,7 +401,102 @@ pub async fn automation_webhook_delivery_replay(
 }
 
 #[tauri::command(async)]
+pub fn automation_outgoing_token_status(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    state
+        .db
+        .get_automation(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Automatisation introuvable.".to_string())?;
+    Ok(outgoing_token_configured(&id))
+}
+
+#[tauri::command(async)]
+pub fn automation_outgoing_token_set(
+    state: State<'_, AppState>,
+    id: String,
+    token: String,
+) -> Result<bool, String> {
+    state
+        .db
+        .get_automation(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Automatisation introuvable.".to_string())?;
+    set_outgoing_token(&id, &token)?;
+    Ok(outgoing_token_configured(&id))
+}
+
+#[tauri::command(async)]
+pub fn automation_outgoing_token_clear(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    state
+        .db
+        .get_automation(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Automatisation introuvable.".to_string())?;
+    clear_outgoing_token(&id)?;
+    Ok(false)
+}
+
+/// Teste un webhook sortant avec l'URL et le jeton fournis (ou le jeton stocké).
+#[tauri::command]
+pub async fn automation_outgoing_test(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    url: String,
+    token: Option<String>,
+    timeout_sec: Option<u32>,
+) -> Result<WebhookTestResult, String> {
+    let url = validate_outgoing_url(&url)?;
+    if let Some(id) = id.as_deref() {
+        let _ = state
+            .db
+            .get_automation(id)
+            .map_err(|error| error.to_string())?;
+    }
+    let token = match token
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    {
+        Some(value) => Some(value),
+        None => id.as_deref().and_then(|id| {
+            crate::secrets::load(&outgoing_token_account(id))
+                .ok()
+                .flatten()
+        }),
+    };
+    let payload = serde_json::json!({
+        "event": "test",
+        "source": "glm-desktop",
+        "automationId": id,
+        "sentAt": glm_memory::now_ms(),
+    })
+    .to_string();
+    let result = send_outgoing_webhook(
+        &url,
+        token.as_deref(),
+        timeout_sec
+            .map(|value| value.clamp(1, 30) as u64)
+            .unwrap_or(10),
+        &payload,
+        None,
+    )
+    .await?;
+    Ok(WebhookTestResult {
+        status_code: result.status_code,
+        ok: result.ok,
+        duration_ms: result.duration_ms,
+        body: result.body,
+    })
+}
+
+#[tauri::command(async)]
 pub fn automation_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let _ = clear_outgoing_token(&id);
     state
         .db
         .delete_automation(&id)

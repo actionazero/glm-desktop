@@ -53,6 +53,7 @@ mod db_mission_templates;
 mod db_prompts;
 mod db_providers;
 mod db_retention;
+mod db_scheduled_missions;
 mod db_sessions;
 mod db_settings;
 mod db_subagents;
@@ -71,7 +72,7 @@ pub use db_retention::*;
 pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 48;
+pub const SCHEMA_VERSION: i64 = 49;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -372,6 +373,7 @@ fn map_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
         indexed_at: row.get(14)?,
+        tags: Vec::new(),
     })
 }
 

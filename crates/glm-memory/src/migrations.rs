@@ -814,6 +814,9 @@ impl Db {
         if version < 48 {
             Self::migrate_v48(connection)?;
         }
+        if version < 49 {
+            Self::migrate_v49(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1189,6 +1192,39 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v49 : missions planifiées et collections de documents.
+    pub(crate) fn migrate_v49(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS scheduled_missions (
+                id             TEXT PRIMARY KEY,
+                goal           TEXT NOT NULL,
+                repo           TEXT NOT NULL,
+                acceptance     TEXT NOT NULL DEFAULT '',
+                verify_command TEXT,
+                budget_usd     REAL,
+                plan_json      TEXT NOT NULL,
+                critique_json  TEXT,
+                run_at         INTEGER NOT NULL,
+                status         TEXT NOT NULL DEFAULT 'pending',
+                mission_id     TEXT,
+                error          TEXT,
+                created_at     INTEGER NOT NULL,
+                updated_at     INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_scheduled_missions_due
+                ON scheduled_missions(status, run_at);
+             CREATE TABLE IF NOT EXISTS document_tags (
+                document_id TEXT NOT NULL,
+                tag         TEXT NOT NULL,
+                created_at  INTEGER NOT NULL,
+                PRIMARY KEY (document_id, tag)
+             );
+             CREATE INDEX IF NOT EXISTS idx_document_tags_tag
+                ON document_tags(tag);",
         )?;
         Ok(())
     }

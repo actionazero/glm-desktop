@@ -33,6 +33,8 @@ import { ApprovalDialog } from "./components/ApprovalDialog";
 import { TaskToasts } from "./components/TaskToasts";
 import { WebDialog } from "./components/WebDialog";
 import { Palette } from "./components/Palette";
+import { LockScreen } from "./components/LockScreen";
+import { CompareDialog } from "./components/CompareDialog";
 import { applyAppearance } from "./lib/appearance";
 import { startDotAnimation } from "./lib/dotAnimation";
 
@@ -106,6 +108,7 @@ import { useTasksStore } from "./store/tasks";
 import { usePreviewStore } from "./store/preview";
 import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
+import { useLockStore } from "./store/lock";
 import { attachVoiceStreaming, detachVoiceStreaming, useVoiceStore } from "./store/voice";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 import { translate } from "./i18n";
@@ -128,6 +131,9 @@ export default function App() {
   const setRuntime = useAppStore((state) => state.setRuntime);
   const setPanelTab = useAppStore((state) => state.setPanelTab);
   const [closePrompt, setClosePrompt] = useState<number | null>(null);
+  const lockReady = useLockStore((state) => state.ready);
+  const lockLocked = useLockStore((state) => state.locked);
+  const lockStatus = useLockStore((state) => state.status);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -388,6 +394,42 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (inTauri()) {
+      void useLockStore.getState().init();
+    } else {
+      useLockStore.setState({ ready: true, locked: false });
+    }
+  }, []);
+
+  // Verrouillage automatique après inactivité (si activé).
+  useEffect(() => {
+    if (!lockStatus?.enabled || lockLocked) return;
+    let lastActivity = Date.now();
+    const timeoutMs = Math.max(1, lockStatus.idleMinutes) * 60_000;
+    const onActivity = () => {
+      lastActivity = Date.now();
+    };
+    const events: Array<keyof WindowEventMap> = ["pointerdown", "keydown", "wheel", "touchstart"];
+    events.forEach((event) => window.addEventListener(event, onActivity, { passive: true }));
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastActivity >= timeoutMs) {
+        useLockStore.getState().lock();
+      }
+    }, 10_000);
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, onActivity));
+      window.clearInterval(timer);
+    };
+  }, [lockStatus, lockLocked]);
+
+  if (inTauri() && !lockReady) {
+    return <div className="app-lock-loading" aria-busy="true" />;
+  }
+  if (lockLocked) {
+    return <LockScreen />;
+  }
+
   return (
     <div
       className="app-shell"
@@ -449,6 +491,7 @@ export default function App() {
       </main>
       <SidePanel />
       <DoctorDialog />
+      <CompareDialog />
       <Palette />
       <ApprovalDialog />
       <UserMemoryPanel open={memoryOpen} onClose={() => setMemoryOpen(false)} />

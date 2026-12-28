@@ -24,6 +24,7 @@ import type {
   MissionPlanPreview,
   MissionPlanTaskPreview,
   MissionRequest,
+  ScheduledMission,
   MissionTemplate,
   MissionTaskView,
 } from "@glm/shared";
@@ -1018,6 +1019,19 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   );
 }
 
+function toDateTimeLocal(ms: number): string {
+  const date = new Date(ms);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+}
+
+function fromDateTimeLocal(value: string): number | null {
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
 function clonePlanTasks(tasks: MissionPlanTaskPreview[]): MissionPlanTaskPreview[] {
   return tasks.map((task) => ({
     ...task,
@@ -1033,12 +1047,104 @@ function nextTaskId(tasks: MissionPlanTaskPreview[], base = tasks.length + 1): s
   return `t${index}`;
 }
 
+function ScheduledMissionRow({
+  entry,
+  formatDate,
+  onCancel,
+  onReschedule,
+  onOpen,
+}: {
+  entry: ScheduledMission;
+  formatDate: (ms: number) => string;
+  onCancel: () => void;
+  onReschedule: (runAt: number) => void;
+  onOpen: (missionId: string) => void;
+}) {
+  const locale = useAppStore((state) => state.locale);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+  const [when, setWhen] = useState(() => toDateTimeLocal(entry.runAt));
+  useEffect(() => {
+    setWhen(toDateTimeLocal(entry.runAt));
+  }, [entry.runAt]);
+  const statusKey = (status: string): MessageKey => {
+    switch (status) {
+      case "launched":
+        return "missions.scheduleStatus.launched";
+      case "failed":
+        return "missions.scheduleStatus.failed";
+      case "canceled":
+        return "missions.scheduleStatus.canceled";
+      default:
+        return "missions.scheduleStatus.pending";
+    }
+  };
+  return (
+    <li data-testid={`mission-scheduled-${entry.id}`}>
+      <span className={`mission-status is-${entry.status === "launched" ? "done" : entry.status}`}>
+        {t(statusKey(entry.status))}
+      </span>
+      <div className="mission-api-request-main">
+        <strong>{entry.goal}</strong>
+        <span className="missions-footnote">
+          {entry.repo} · {formatDate(entry.runAt)}
+        </span>
+        {entry.error && <span className="mission-error">{entry.error}</span>}
+        {entry.missionId && (
+          <button
+            type="button"
+            className="text-button mission-api-request-open"
+            onClick={() => {
+              if (entry.missionId) onOpen(entry.missionId);
+            }}
+            data-testid={`mission-scheduled-open-${entry.id}`}
+          >
+            {t("missions.apiRequestOpen")} · {entry.missionId}
+          </button>
+        )}
+      </div>
+      {entry.status === "pending" && (
+        <div className="mission-scheduled-actions">
+          <input
+            type="datetime-local"
+            value={when}
+            aria-label={t("missions.scheduleAt")}
+            onChange={(event) => setWhen(event.target.value)}
+            data-testid={`mission-scheduled-when-${entry.id}`}
+          />
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => {
+              const timestamp = fromDateTimeLocal(when);
+              if (timestamp != null) onReschedule(timestamp);
+            }}
+            data-testid={`mission-scheduled-reschedule-${entry.id}`}
+          >
+            {t("missions.reschedule")}
+          </button>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={onCancel}
+            data-testid={`mission-scheduled-cancel-${entry.id}`}
+          >
+            {t("missions.scheduleCancel")}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
 function PlanPreviewDialog({
   onClose,
   onStarted,
+  onScheduled,
 }: {
   onClose: () => void;
   onStarted: (detail: MissionDetail) => void;
+  onScheduled?: () => void;
 }) {
   const locale = useAppStore((state) => state.locale);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
@@ -1059,6 +1165,8 @@ function PlanPreviewDialog({
   const [busy, setBusy] = useState(false);
   const [critiqueBusy, setCritiqueBusy] = useState(false);
   const [launching, setLaunching] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState(() => toDateTimeLocal(Date.now() + 3_600_000));
   const [error, setError] = useState<string | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -1581,6 +1689,44 @@ function PlanPreviewDialog({
     }
   }
 
+  async function schedule() {
+    if (!preview || !goal.trim() || !repo.trim() || scheduling || needsVerify || planInvalid) {
+      return;
+    }
+    const runAt = fromDateTimeLocal(scheduleAt);
+    if (runAt == null) {
+      setError(t("missions.scheduleInvalidDate"));
+      return;
+    }
+    if (runAt <= Date.now()) {
+      setError(t("missions.schedulePastDate"));
+      return;
+    }
+    setScheduling(true);
+    setError(null);
+    try {
+      await invoke<ScheduledMission>("mission_schedule_create", {
+        goal: goal.trim(),
+        repo: repo.trim(),
+        acceptance: acceptance.trim() || null,
+        verifyCommand: verifyCommand.trim() || null,
+        budgetUsd: null,
+        plan: {
+          tasks: preview.tasks,
+          integrationStrategy: preview.integrationStrategy,
+        },
+        critique: preview.critique,
+        runAt,
+      });
+      setTemplateNotice(t("missions.scheduleCreated"));
+      onScheduled?.();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setScheduling(false);
+    }
+  }
+
   const allTemplateTags = Array.from(
     new Set(templates.flatMap((template) => template.tags ?? [])),
   ).sort();
@@ -1685,6 +1831,25 @@ function PlanPreviewDialog({
               data-testid="plan-preview-launch"
             >
               {launching ? t("missions.previewLaunching") : t("missions.previewLaunch")}
+            </button>
+            <label className="field mission-schedule-field">
+              <span className="sr-only">{t("missions.scheduleAt")}</span>
+              <input
+                type="datetime-local"
+                value={scheduleAt}
+                onChange={(event) => setScheduleAt(event.target.value)}
+                aria-label={t("missions.scheduleAt")}
+                data-testid="plan-preview-schedule-at"
+              />
+            </label>
+            <button
+              type="button"
+              className="cta-button"
+              disabled={scheduling || !preview || needsVerify || planInvalid}
+              onClick={() => void schedule()}
+              data-testid="plan-preview-schedule"
+            >
+              {scheduling ? t("missions.scheduling") : t("missions.schedule")}
             </button>
           </div>
           {preview && (
@@ -2100,6 +2265,10 @@ export function MissionsView() {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [requestStatusFilter, setRequestStatusFilter] = useState("all");
+  const [scheduled, setScheduled] = useState<ScheduledMission[]>([]);
+  const [scheduledLoading, setScheduledLoading] = useState(false);
+  const [scheduledError, setScheduledError] = useState<string | null>(null);
+  const [scheduledNotice, setScheduledNotice] = useState<string | null>(null);
   const firstMissionGuideDismissed = useAppStore((state) => state.firstMissionGuideDismissed);
   const dismissFirstMissionGuide = useAppStore((state) => state.dismissFirstMissionGuide);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -2134,6 +2303,49 @@ export function MissionsView() {
     const timer = window.setInterval(() => void refreshRequests(), 8000);
     return () => window.clearInterval(timer);
   }, [refreshRequests]);
+
+  const refreshScheduled = useCallback(async () => {
+    setScheduledLoading(true);
+    try {
+      const list = await invoke<ScheduledMission[]>("mission_schedule_list");
+      setScheduled(Array.isArray(list) ? list : []);
+      setScheduledError(null);
+    } catch (cause) {
+      setScheduledError(errorMessage(cause));
+    } finally {
+      setScheduledLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshScheduled();
+    const timer = window.setInterval(() => void refreshScheduled(), 20_000);
+    return () => window.clearInterval(timer);
+  }, [refreshScheduled]);
+
+  async function cancelScheduled(id: string) {
+    setScheduledError(null);
+    setScheduledNotice(null);
+    try {
+      await invoke<ScheduledMission>("mission_schedule_cancel", { id });
+      setScheduledNotice(t("missions.scheduleCanceled"));
+      await refreshScheduled();
+    } catch (cause) {
+      setScheduledError(errorMessage(cause));
+    }
+  }
+
+  async function rescheduleScheduled(id: string, runAt: number) {
+    setScheduledError(null);
+    setScheduledNotice(null);
+    try {
+      await invoke<ScheduledMission>("mission_schedule_reschedule", { id, runAt });
+      setScheduledNotice(t("missions.scheduleRescheduled"));
+      await refreshScheduled();
+    } catch (cause) {
+      setScheduledError(errorMessage(cause));
+    }
+  }
 
   async function cancelRequest(id: string) {
     setRequestError(null);
@@ -2188,11 +2400,19 @@ export function MissionsView() {
       if (cancelled) dispose();
       else unlisten = dispose;
     });
+    let scheduledListener: (() => void) | undefined;
+    void listen("mission://scheduled", () => {
+      if (!cancelled) void refreshScheduled();
+    }).then((dispose) => {
+      if (cancelled) dispose();
+      else scheduledListener = dispose;
+    });
     return () => {
       cancelled = true;
       unlisten?.();
+      scheduledListener?.();
     };
-  }, [refresh, refreshRequests]);
+  }, [refresh, refreshRequests, refreshScheduled]);
 
   return (
     <div className="missions-view">
@@ -2222,6 +2442,53 @@ export function MissionsView() {
           </button>
         </div>
       </header>
+
+      <section className="mission-api-requests mission-scheduled" data-testid="mission-scheduled">
+        <div className="data-subhead">
+          <h3>{t("missions.scheduledTitle")}</h3>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={scheduledLoading}
+            onClick={() => void refreshScheduled()}
+            data-testid="mission-scheduled-refresh"
+          >
+            <RefreshCw
+              size={13}
+              strokeWidth={1.5}
+              className={scheduledLoading ? "spin" : undefined}
+            />
+            {t("missions.refresh")}
+          </button>
+        </div>
+        <p className="missions-footnote">{t("missions.scheduledHint")}</p>
+        {scheduledError && (
+          <p className="missions-error" role="alert">
+            {scheduledError}
+          </p>
+        )}
+        {scheduledNotice && (
+          <p className="missions-footnote" role="status">
+            {scheduledNotice}
+          </p>
+        )}
+        {scheduled.length === 0 ? (
+          <p className="missions-footnote">{t("missions.scheduledEmpty")}</p>
+        ) : (
+          <ul className="mission-api-request-list mission-scheduled-list">
+            {scheduled.map((entry) => (
+              <ScheduledMissionRow
+                key={entry.id}
+                entry={entry}
+                formatDate={(ms) => date.format(new Date(ms))}
+                onCancel={() => void cancelScheduled(entry.id)}
+                onReschedule={(runAt) => void rescheduleScheduled(entry.id, runAt)}
+                onOpen={(missionId) => void select(missionId)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section
         className="mission-api-requests"
@@ -2403,6 +2670,7 @@ export function MissionsView() {
       {previewOpen && (
         <PlanPreviewDialog
           onClose={() => setPreviewOpen(false)}
+          onScheduled={() => void refreshScheduled()}
           onStarted={(created) => {
             useMissionsStore.setState({ selectedId: created.id, detail: created });
             void load();

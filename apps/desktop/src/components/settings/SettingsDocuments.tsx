@@ -24,6 +24,7 @@ export function SettingsDocuments() {
   const [scanning, setScanning] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<WatchedFolder | null>(null);
   const [adding, setAdding] = useState(false);
+  const [availableTags, setAvailableTags] = useState<string[]>([]);
   const locale = useAppStore((state) => state.locale);
 
   const refreshFolders = useCallback(async () => {
@@ -36,9 +37,20 @@ export function SettingsDocuments() {
     }
   }, []);
 
+  const refreshTags = useCallback(async () => {
+    if (!inTauri()) return;
+    try {
+      const tags = await invoke<string[]>("documents_tags_list");
+      setAvailableTags(Array.isArray(tags) ? tags : []);
+    } catch {
+      setAvailableTags([]);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshFolders();
-  }, [refreshFolders]);
+    void refreshTags();
+  }, [refreshFolders, refreshTags]);
 
   function formatDate(value: number): string {
     try {
@@ -62,6 +74,7 @@ export function SettingsDocuments() {
         folderId: folder?.id ?? null,
       });
       await refreshFolders();
+      await refreshTags();
       await load();
       const totals = results.reduce(
         (acc, result) => ({
@@ -249,6 +262,24 @@ export function SettingsDocuments() {
         label={t("documents.autoRag")}
         hint={t("documents.autoRagHint")}
       />
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.documents.ragCollection")}</strong>
+          <p>{t("settings.documents.ragCollectionHint")}</p>
+        </div>
+        <select
+          value={get("documents.autoRagCollection", "")}
+          onChange={(event) => update("documents.autoRagCollection", event.target.value)}
+          data-testid="documents-rag-collection"
+        >
+          <option value="">{t("settings.documents.ragCollectionAll")}</option>
+          {availableTags.map((tag) => (
+            <option key={tag} value={tag}>
+              {tag}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="setting-row">
         <div>
           <strong>{t("documents.autoRagThreshold")}</strong>

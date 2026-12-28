@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::automations::AutomationManager;
 use crate::background::BackgroundManager;
+use crate::compare::CompareManager;
 use crate::connections::ConnectionManager;
 use crate::conversation::VoiceEngine;
 use crate::fleet::FleetManager;
@@ -97,6 +98,10 @@ pub struct AppState {
     pub image_jobs: Arc<Mutex<HashMap<String, CancellationToken>>>,
     /// Téléchargement de modèle Ollama en cours (un seul à la fois).
     pub model_pull: Arc<Mutex<Option<CancellationToken>>>,
+    /// Tentatives échouées de déverrouillage de l'application.
+    pub lock_failures: Arc<Mutex<u32>>,
+    /// Comparaisons de modèles en cours.
+    pub compare: Arc<CompareManager>,
 }
 
 impl AppState {
@@ -134,6 +139,8 @@ impl AppState {
             injected_memories: Arc::new(Mutex::new(HashMap::new())),
             image_jobs: Arc::new(Mutex::new(HashMap::new())),
             model_pull: Arc::new(Mutex::new(None)),
+            lock_failures: Arc::new(Mutex::new(0)),
+            compare: Arc::new(CompareManager::default()),
         }
     }
 

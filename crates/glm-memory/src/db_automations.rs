@@ -41,12 +41,12 @@ impl Db {
         } else {
             input.action_kind.trim()
         };
-        if !matches!(action_kind, "prompt" | "mission") {
+        if !matches!(action_kind, "prompt" | "mission" | "webhook") {
             return Err(MemoryError::Invalid(
-                "Action inconnue (prompt ou mission).".into(),
+                "Action inconnue (prompt, mission ou webhook).".into(),
             ));
         }
-        if name.is_empty() || (prompt.is_empty() && action_kind != "mission") {
+        if name.is_empty() || (prompt.is_empty() && action_kind == "prompt") {
             return Err(MemoryError::Invalid(
                 "Le nom et le prompt de l'automatisation sont obligatoires.".into(),
             ));

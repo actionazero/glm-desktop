@@ -8,7 +8,19 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.40.0
+## What's new in 2.41.0
+
+- **Application lock**: Secret Service passphrase, manual lock from sidebar/palette, automatic lock
+  after configurable inactivity (1–120 min) and on startup.
+- **Scheduled missions**: date/time from plan preview, persistent SQLite queue (schema **v49**),
+  reschedule/cancel and dedicated panel.
+- **Outgoing webhooks**: automation action with URL, Secret Service Bearer token, test and audit.
+- **Document collections**: bulk tagging, library filter and collection-scoped RAG including
+  auto-RAG (schema **v49**).
+- **Model comparator**: side-by-side streaming, latency/tokens/cost stats and continue in a
+  conversation.
+
+### 2.40.0
 
 - **Local Ollama model manager**: installed models with sizes/dates, streamed download with progress and
   cancel, quick test, deletion, disk usage and VRAM recommendations.
@@ -33,7 +45,7 @@ local model VRAM tiers and a signed supply chain.
   (name/date/size/type) and status filter, preserving list virtualization.
 - **Webhook trigger conditions**: JSON payload rules (path, equals/contains/startsWith/exists),
   skipped-delivery reason in the journal, condition editor in the automation sheet.
-- **Tagged mission templates & shareable library**: template tags (SQLite schema v48), search and
+- **Tagged mission templates & shareable library**: template tags (SQLite schema v49), search and
   tag filter, whole-library JSON export/import and direct launch of a template.
 - **Palette direct actions**: Run button on enabled automations, dynamic headless queue counter
   action opening the Missions API panel, and Clear Documents search history action.
@@ -173,7 +185,7 @@ local model VRAM tiers and a signed supply chain.
 - **Chat, vault and plugins**: session/period-filtered message search; age key rotation for
   `.glmbackup` bundles and local/exported vaults; Plugin UI API v1 (`window.glmPlugin` namespaced
   storage and explicit `commands:<name>` permissions); 11-group Ctrl+K palette with code symbols
-  and Git actions. SQLite schema v48.
+  and Git actions. SQLite schema v49.
 
 ### 2.30.0
 
@@ -295,7 +307,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.40.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.41.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

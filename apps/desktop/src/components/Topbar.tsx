@@ -7,6 +7,7 @@ import {
   FileCode,
   FileDown,
   FileText,
+  GitCompareArrows,
   Globe,
   Languages,
   Moon,
@@ -217,6 +218,15 @@ export function Topbar() {
           type="button"
           role="menuitem"
           className="topbar-menu-item"
+          onClick={() => useAppStore.getState().setCompareOpen(true)}
+        >
+          <GitCompareArrows size={15} strokeWidth={1.5} />
+          <span>{t("compare.title")}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="topbar-menu-item"
           onClick={() => setWebOpen(true)}
         >
           <Globe size={15} strokeWidth={1.5} />
@@ -396,6 +406,16 @@ export function Topbar() {
 
         {mode === "full" && (
           <div className="topbar-group">
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => useAppStore.getState().setCompareOpen(true)}
+              title={t("compare.title")}
+              aria-label={t("compare.title")}
+              data-testid="topbar-compare"
+            >
+              <GitCompareArrows size={18} strokeWidth={1.5} />
+            </button>
             <button
               type="button"
               className="icon-button"

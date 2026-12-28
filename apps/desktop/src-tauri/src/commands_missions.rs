@@ -31,7 +31,7 @@ pub struct MissionPlanPreview {
     pub requires_verification: bool,
 }
 
-fn validate_git_repo(repo: &str) -> Result<(), String> {
+pub(crate) fn validate_git_repo(repo: &str) -> Result<(), String> {
     let path = std::path::Path::new(repo);
     if !path.is_dir() {
         return Err("Dossier de dépôt introuvable.".into());
@@ -48,7 +48,7 @@ fn validate_git_repo(repo: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MissionPlanTaskInput {
     pub id: String,
@@ -62,7 +62,7 @@ pub struct MissionPlanTaskInput {
     pub acceptance: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MissionPlanInput {
     pub tasks: Vec<MissionPlanTaskInput>,
@@ -71,7 +71,7 @@ pub struct MissionPlanInput {
 }
 
 impl MissionPlanInput {
-    fn into_plan(self) -> crate::fleet_planner::FleetPlan {
+    pub(crate) fn into_plan(self) -> crate::fleet_planner::FleetPlan {
         crate::fleet_planner::FleetPlan {
             tasks: self
                 .tasks

@@ -562,6 +562,53 @@ pub struct Document {
     pub created_at: i64,
     pub updated_at: i64,
     pub indexed_at: Option<i64>,
+    /// Collections/étiquettes du document (table `document_tags`).
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+/// Normalise des étiquettes de collection de documents (minuscules, 8 max,
+/// 32 caractères max, sans doublon ni valeur vide).
+pub fn normalize_document_tags(raw: &[String]) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+    for value in raw {
+        let normalized: String = value
+            .trim()
+            .to_lowercase()
+            .chars()
+            .take(32)
+            .collect::<String>()
+            .trim()
+            .to_string();
+        if normalized.is_empty() || tags.contains(&normalized) {
+            continue;
+        }
+        tags.push(normalized);
+        if tags.len() >= 8 {
+            break;
+        }
+    }
+    tags
+}
+
+/// Mission planifiée (exécution différée d'un plan validé).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledMissionRecord {
+    pub id: String,
+    pub goal: String,
+    pub repo: String,
+    pub acceptance: String,
+    pub verify_command: Option<String>,
+    pub budget_usd: Option<f64>,
+    pub plan_json: String,
+    pub critique_json: Option<String>,
+    pub run_at: i64,
+    pub status: String,
+    pub mission_id: Option<String>,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
 }
 
 /// Extrait prêt à être inséré (vecteur déjà calculé ou absent).

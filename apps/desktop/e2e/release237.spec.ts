@@ -545,7 +545,7 @@ test("Documents — filtre ce document, historique, extrait surligné et référ
     .click();
   await expect
     .poll(async () => (await callsFor(page, "documents_search"))[1]?.args)
-    .toEqual({ query: "forêt", topK: 20, documentId: "doc-1", kind: null });
+    .toEqual({ query: "forêt", topK: 20, documentId: "doc-1", kind: null, tag: null });
   await expect(page.getByTestId("documents-search-history")).toContainText("forêt");
   await expect(page.getByTestId("documents-search-history")).toContainText("marsupial");
 });

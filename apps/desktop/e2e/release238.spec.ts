@@ -595,7 +595,7 @@ test("Documents — filtre par type, groupes et export Markdown", async ({ page 
     .click();
   await expect
     .poll(async () => (await callsFor(page, "documents_search"))[0]?.args)
-    .toEqual({ query: "marsupial", topK: 8, documentId: null, kind: "md" });
+    .toEqual({ query: "marsupial", topK: 8, documentId: null, kind: "md", tag: null });
   await expect(page.getByTestId("documents-result-group-doc-1")).toContainText("guide.pdf");
   await expect(page.getByTestId("documents-result-group-doc-2")).toContainText("notes.md");
   const downloadPromise = page.waitForEvent("download");

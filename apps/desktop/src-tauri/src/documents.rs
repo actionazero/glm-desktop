@@ -35,6 +35,7 @@ pub const SETTING_TOP_K: &str = "documents.topK";
 pub const SETTING_INJECT: &str = "documents.inject";
 pub const SETTING_AUTO_RAG: &str = "documents.autoRag";
 pub const SETTING_AUTO_RAG_THRESHOLD: &str = "documents.autoRagThreshold";
+pub const SETTING_AUTO_RAG_COLLECTION: &str = "documents.autoRagCollection";
 pub const DEFAULT_AUTO_RAG_THRESHOLD: f32 = 0.010;
 pub const AUTO_RAG_TOP_K: u32 = 3;
 
@@ -769,6 +770,7 @@ pub fn mark_failed(app: Option<&AppHandle>, name: &str, error: &str, done: usize
 }
 
 /// Recherche hybride : BM25 FTS5 + cosinus des vecteurs stockés, fusion RRF.
+#[cfg(test)]
 pub async fn search(
     db: &Db,
     query: &str,
@@ -779,6 +781,7 @@ pub async fn search(
 }
 
 /// Recherche hybride, limitée à un document (`document_id`) et/ou un type (`kind`).
+#[cfg(test)]
 pub async fn search_filtered(
     db: &Db,
     query: &str,
@@ -787,6 +790,24 @@ pub async fn search_filtered(
     document_id: Option<&str>,
     kind: Option<&str>,
 ) -> Result<Vec<DocumentHit>, String> {
+    search_filtered_collection(db, query, top_k, config, document_id, kind, None).await
+}
+
+/// Recherche hybride, limitée à un document, un type et/ou une collection.
+pub async fn search_filtered_collection(
+    db: &Db,
+    query: &str,
+    top_k: u32,
+    config: &EmbeddingConfig,
+    document_id: Option<&str>,
+    kind: Option<&str>,
+    tag: Option<&str>,
+) -> Result<Vec<DocumentHit>, String> {
+    let tag = tag
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_lowercase);
+    let tag = tag.as_deref();
     let query = query.trim();
     if query.is_empty() {
         return Ok(Vec::new());
@@ -802,10 +823,10 @@ pub async fn search_filtered(
 
     let candidates = (top_k.saturating_mul(4)).max(24);
     let fts = db
-        .search_document_chunks_fts_scoped(query, candidates, document_id, kind)
+        .search_document_chunks_fts_collection(query, candidates, document_id, kind, tag)
         .map_err(|error| error.to_string())?;
     let mut vectors = db
-        .document_chunk_vectors_scoped(Some(&vector_model), document_id, kind)
+        .document_chunk_vectors_collection(Some(&vector_model), document_id, kind, tag)
         .map_err(|error| error.to_string())?;
     // Le corpus peut avoir été indexé avec un autre modèle (repli local après
     // une panne, ou provider nouvellement disponible). On retente avec le
@@ -816,7 +837,7 @@ pub async fn search_filtered(
             query_vector = vector.clone();
             vector_model = local.model.clone();
             vectors = db
-                .document_chunk_vectors_scoped(Some(&vector_model), document_id, kind)
+                .document_chunk_vectors_collection(Some(&vector_model), document_id, kind, tag)
                 .map_err(|error| error.to_string())?;
         }
     }
@@ -961,11 +982,20 @@ pub(crate) fn rerank_document_hits(query: &str, hits: &mut [DocumentHit]) {
 /// Injecte les meilleurs passages dans le prompt système (option
 /// `documents.inject`). Utilise BM25 pour rester synchrone et sans appel réseau
 /// au moment de l'envoi du message.
+pub fn auto_rag_collection(db: &Db) -> Option<String> {
+    db.get_setting(SETTING_AUTO_RAG_COLLECTION)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty())
+}
+
 pub fn prompt_passages(db: &Db, query: &str, limit: u32) -> Vec<DocumentChunkRow> {
     if !injection_enabled(db) {
         return Vec::new();
     }
-    db.search_document_chunks_fts(query, limit)
+    let collection = auto_rag_collection(db);
+    db.search_document_chunks_fts_collection(query, limit, None, None, collection.as_deref())
         .unwrap_or_default()
 }
 
@@ -1043,7 +1073,18 @@ pub async fn auto_rag_lookup(db: &Db, query: &str) -> (String, Vec<RagSource>) {
     }
     let config = EmbeddingConfig::load(db);
     let threshold = auto_rag_threshold(db);
-    let Ok(hits) = search(db, query, AUTO_RAG_TOP_K, &config).await else {
+    let collection = auto_rag_collection(db);
+    let Ok(hits) = search_filtered_collection(
+        db,
+        query,
+        AUTO_RAG_TOP_K,
+        &config,
+        None,
+        None,
+        collection.as_deref(),
+    )
+    .await
+    else {
         return (String::new(), Vec::new());
     };
     let filtered: Vec<DocumentHit> = hits

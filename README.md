@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.41.0** : **verrouillage de l’application** (phrase secrète dans le Secret Service, verrouillage manuel via barre latérale/palette, verrouillage automatique après inactivité 1–120 min et au démarrage), **missions planifiées** (date/heure depuis l’aperçu du plan, file SQLite **v49** persistante, report/annulation, panneau dédié), **webhooks sortants** dans les automatisations (URL, jeton Bearer Secret Service, test, audit), **collections de documents** (étiquetage groupé, filtre, recherche et auto-RAG limités à une collection, **v49**) et **comparateur de modèles** côte à côte (streaming, latence/jetons/coût, reprise dans une conversation).
+>
 > **Nouveautés 2.40.0** : **gestionnaire de modèles locaux Ollama** (liste avec tailles/dates, téléchargement streamé avec progression et annulation, test rapide, suppression, espace disque et recommandations VRAM), **instructions de projet `AGENTS.md`** (lecture/édition depuis le dossier de travail, injection dans le chat et le planificateur de missions), **conversations épinglées/archivées** (filtre Actives/Archivées, recherche conservée, schéma SQLite **v48**), **dossiers surveillés Documents** (indexation automatique des ajouts/modifications/suppressions, scan au démarrage puis périodique, intervalle réglable), **Doctor enrichi** (contrôles de santé, rapport de support Markdown/JSON expurgé, export/copie et réindexation) et **dépendances à jour**.
 >
 > **Nouveautés 2.39.0** : **snapshots de maintenance** (inspecter, restaurer, exporter, supprimer, rétention configurable), **rétention des données** (sessions/messages, audit, webhooks, demandes API, images ; aperçu, purge confirmée et purge automatique au démarrage), **Documents** (sélection multiple, réindexation/suppression groupées, tri et filtre par statut), **conditions de déclenchement webhook** (règles JSON et motif « ignoré par condition »), **modèles de missions étiquetés** (recherche/filtre par tag, export/import de la bibliothèque JSON, lancement direct, schéma SQLite v47) et **palette** (lancement direct d'automatisations, compteurs de la file headless, effacement de l'historique Documents).
@@ -204,7 +206,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,3 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.40.0 · 36 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.41.0 · 36 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -246,13 +248,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.40.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.40.0
+pkexec pacman -U glm-desktop-2.41.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.41.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.40.0_amd64.AppImage
-./GLM-Desktop_2.40.0_amd64.AppImage
+chmod +x GLM-Desktop_2.41.0_amd64.AppImage
+./GLM-Desktop_2.41.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -282,8 +284,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.40.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.40.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.41.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.41.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -393,7 +395,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v48** (migrations idempotentes, FTS5, RAG, missions,
+SQLite **schéma v49** (migrations idempotentes, FTS5, RAG, missions,
 orchestration, sauvegarde pré-migration) ; secrets dans le Secret Service ;
 outils sandboxés `bwrap`. Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -430,7 +432,7 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
   et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports,
-  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v48, audit chaîné) ;
+  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v49, audit chaîné) ;
   `code_search` interroge symboles, imports, appelants et appelés (avec
   résolution des appels vers une définition unique), calcule l'impact transitif
   (`relation=impact`), le contexte de symbole (`relation=context`), la

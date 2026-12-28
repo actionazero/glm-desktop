@@ -3,6 +3,7 @@
 //! M1 : chat local streamé (Ollama), sessions SQLite, export, arrêt et
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
+mod app_lock;
 mod approvals;
 mod attachments;
 mod automations;
@@ -40,6 +41,7 @@ mod commands_project;
 mod commands_prompts;
 mod commands_providers;
 mod commands_retention;
+mod commands_scheduled;
 mod commands_server;
 mod commands_settings;
 mod commands_skills;
@@ -48,6 +50,7 @@ mod commands_subagents;
 mod commands_terminal;
 mod commands_voice;
 mod commands_web;
+mod compare;
 mod computer;
 mod connections;
 mod conversation;
@@ -117,13 +120,14 @@ use commands_audit::{
     audit_events, audit_export, audit_tool_calls, audit_verify, observability_metrics,
 };
 use commands_automations::{
-    automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
-    automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
-    automation_webhook_deliveries, automation_webhook_deliveries_prune,
-    automation_webhook_delivery_replay, automation_webhook_info,
-    automation_webhook_replay_failures, automation_webhook_restart, automation_webhook_status,
-    automation_webhook_test, automation_webhook_token_clear, automation_webhook_token_reset,
-    automations_list,
+    automation_cancel_run, automation_delete, automation_get, automation_outgoing_test,
+    automation_outgoing_token_clear, automation_outgoing_token_set,
+    automation_outgoing_token_status, automation_preview_cron, automation_run_now,
+    automation_runs_list, automation_save, automation_set_enabled, automation_webhook_deliveries,
+    automation_webhook_deliveries_prune, automation_webhook_delivery_replay,
+    automation_webhook_info, automation_webhook_replay_failures, automation_webhook_restart,
+    automation_webhook_status, automation_webhook_test, automation_webhook_token_clear,
+    automation_webhook_token_reset, automations_list,
 };
 use commands_background::{
     background_cancel, background_cancel_all, background_list, background_running,
@@ -138,10 +142,10 @@ use commands_connections::{
 };
 use commands_costs::{agent_reliability, cost_report, daily_budget_status};
 use commands_documents::{
-    documents_chunk, documents_delete, documents_delete_many, documents_ingest, documents_list,
-    documents_open_path, documents_reindex, documents_search, documents_stats, documents_watch_add,
-    documents_watch_list, documents_watch_remove, documents_watch_scan,
-    documents_watch_set_enabled,
+    documents_bulk_tag, documents_chunk, documents_delete, documents_delete_many, documents_ingest,
+    documents_list, documents_open_path, documents_reindex, documents_search, documents_set_tags,
+    documents_stats, documents_tags_list, documents_watch_add, documents_watch_list,
+    documents_watch_remove, documents_watch_scan, documents_watch_set_enabled,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -321,6 +325,7 @@ pub fn run() {
                 eprintln!("RETENTION_PURGED={retention_purged}");
             }
             state.missions.resume_pending(handle.clone(), &state);
+            commands_scheduled::spawn_scheduler(handle.clone(), state.clone());
             {
                 let mission_queue = state.missions.clone();
                 let queue_state = state.clone();
@@ -508,6 +513,10 @@ pub fn run() {
             mission_template_list,
             mission_template_delete,
             mission_requests_list,
+            commands_scheduled::mission_schedule_list,
+            commands_scheduled::mission_schedule_create,
+            commands_scheduled::mission_schedule_cancel,
+            commands_scheduled::mission_schedule_reschedule,
             mission_request_cancel,
             mission_request_retry,
             mission_start,
@@ -559,6 +568,9 @@ pub fn run() {
             list_all_models,
             toggle_model_pin,
             list_model_pins,
+            compare::model_compare_start,
+            compare::model_compare_cancel,
+            compare::model_compare_save_session,
             ollama_manager::ollama_manager_status,
             ollama_manager::ollama_pull_start,
             ollama_manager::ollama_pull_cancel,
@@ -573,6 +585,10 @@ pub fn run() {
             commands_project::project_instructions_save,
             list_recent_dirs,
             clear_working_dir,
+            app_lock::app_lock_status,
+            app_lock::app_lock_enable,
+            app_lock::app_lock_disable,
+            app_lock::app_lock_verify,
             db_stats,
             run_doctor,
             purge_attachments,
@@ -638,6 +654,10 @@ pub fn run() {
             automation_webhook_delivery_replay,
             automation_webhook_token_reset,
             automation_webhook_token_clear,
+            automation_outgoing_token_status,
+            automation_outgoing_token_set,
+            automation_outgoing_token_clear,
+            automation_outgoing_test,
             automation_delete,
             automation_set_enabled,
             automation_runs_list,
@@ -691,6 +711,9 @@ pub fn run() {
             documents_watch_remove,
             documents_watch_set_enabled,
             documents_watch_scan,
+            documents_tags_list,
+            documents_set_tags,
+            documents_bulk_tag,
             conversations_preview,
             conversations_import,
             open_external_url,

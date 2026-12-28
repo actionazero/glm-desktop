@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Trash2 } from "lucide-react";
 import type { MessageKey } from "../../i18n";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { AppLockSettings } from "./AppLockSettings";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
@@ -155,6 +156,8 @@ export function SettingsPrivacy() {
         label={t("settings.privacy.cloud")}
         hint={t("settings.privacy.cloudHint")}
       />
+
+      <AppLockSettings />
 
       <div className="settings-subsection" data-testid="privacy-retention">
         <h4>{t("settings.privacy.retention.title")}</h4>

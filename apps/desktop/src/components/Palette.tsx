@@ -24,6 +24,7 @@ import { EXTENDED_VIEWS, useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useStudioStore, type GitPaletteAction } from "../store/studio";
 import { useAutomationsStore } from "../store/automations";
+import { useLockStore } from "../store/lock";
 import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
 import { errorMessage, inTauri } from "../lib/tauri";
@@ -297,6 +298,14 @@ export function Palette() {
           window.setTimeout(() => {
             window.dispatchEvent(new Event("glm:open-mission-requests"));
           }, 60);
+          return;
+        }
+        if (item.id === "action:lock-app") {
+          useLockStore.getState().lock();
+          return;
+        }
+        if (item.id === "action:compare-models") {
+          useAppStore.getState().setCompareOpen(true);
           return;
         }
         if (item.id === "action:clear-documents-history") {

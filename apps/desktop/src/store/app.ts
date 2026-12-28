@@ -57,6 +57,7 @@ interface AppState {
   effort: EffortLevel;
   modelPickerOpen: boolean;
   paletteOpen: boolean;
+  compareOpen: boolean;
   pendingUpdate: UpdateInfo | null;
   pendingComposerDraft: string | null;
   firstMissionGuideDismissed: boolean;
@@ -87,6 +88,7 @@ interface AppState {
   setPreferences: (preferences: { enterToSend?: boolean; autoRead?: boolean }) => void;
   setModelPickerOpen: (open: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
+  setCompareOpen: (open: boolean) => void;
   setPendingUpdate: (info: UpdateInfo | null) => void;
   setEffort: (effort: EffortLevel) => void;
   queueComposerDraft: (draft: string) => void;
@@ -123,6 +125,7 @@ export const useAppStore = create<AppState>()(
       effort: "medium",
       modelPickerOpen: false,
       paletteOpen: false,
+      compareOpen: false,
       pendingUpdate: null,
       pendingComposerDraft: null,
       firstMissionGuideDismissed: false,
@@ -229,6 +232,10 @@ export const useAppStore = create<AppState>()(
       setPaletteOpen: (open) =>
         set((state) => {
           state.paletteOpen = open;
+        }),
+      setCompareOpen: (open) =>
+        set((state) => {
+          state.compareOpen = open;
         }),
       setPendingUpdate: (info) =>
         set((state) => {

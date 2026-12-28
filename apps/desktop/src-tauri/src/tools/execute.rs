@@ -1685,7 +1685,23 @@ async fn execute_raw(
                 .unwrap_or_else(|| crate::documents::top_k(&state.db))
                 .clamp(1, 20);
             let config = crate::documents::EmbeddingConfig::load(&state.db);
-            let hits = crate::documents::search(&state.db, query, limit, &config).await?;
+            let collection = arguments
+                .get("collection")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .or_else(|| crate::documents::auto_rag_collection(&state.db));
+            let hits = crate::documents::search_filtered_collection(
+                &state.db,
+                query,
+                limit,
+                &config,
+                None,
+                None,
+                collection.as_deref(),
+            )
+            .await?;
             crate::documents::format_hits(query, &hits)
         }
         "ocr" => {

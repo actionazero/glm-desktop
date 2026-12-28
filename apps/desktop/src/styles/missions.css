@@ -1046,3 +1046,23 @@
   background: var(--accent-soft);
   color: var(--text-1);
 }
+
+.mission-schedule-field input {
+  min-width: 190px;
+}
+
+.mission-scheduled-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mission-scheduled-actions input {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 12px;
+}

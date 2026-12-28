@@ -226,6 +226,10 @@ function AutomationForm({
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
   const [webhookTest, setWebhookTest] = useState<string | null>(null);
   const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
+  const [outgoingSecret, setOutgoingSecret] = useState("");
+  const [outgoingSecretConfigured, setOutgoingSecretConfigured] = useState(false);
+  const [outgoingTestResult, setOutgoingTestResult] = useState<string | null>(null);
+  const [outgoingTesting, setOutgoingTesting] = useState(false);
   const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>("all");
   const [deliveryPeriod, setDeliveryPeriod] = useState<DeliveryPeriod>("all");
   const [copiedDelivery, setCopiedDelivery] = useState<string | null>(null);
@@ -235,6 +239,24 @@ function AutomationForm({
       .then(setConnectors)
       .catch(() => setConnectors([]));
   }, []);
+
+  useEffect(() => {
+    if (!initial || (initial.actionKind ?? "prompt") !== "webhook") {
+      setOutgoingSecretConfigured(false);
+      return;
+    }
+    let cancelled = false;
+    void invoke<boolean>("automation_outgoing_token_status", { id: initial.id })
+      .then((configured) => {
+        if (!cancelled) setOutgoingSecretConfigured(Boolean(configured));
+      })
+      .catch(() => {
+        if (!cancelled) setOutgoingSecretConfigured(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initial]);
 
   useEffect(() => {
     if (!initial || initial.triggerKind !== "webhook") {
@@ -504,9 +526,48 @@ function AutomationForm({
     }));
   }
 
+  async function testOutgoing() {
+    if (outgoingTesting) return;
+    setOutgoingTesting(true);
+    setOutgoingTestResult(null);
+    setError(null);
+    try {
+      const result = await invoke<WebhookTestResult>("automation_outgoing_test", {
+        id: initial?.id ?? null,
+        url: actionConfig.url ?? "",
+        token: outgoingSecret.trim() || null,
+        timeoutSec: actionConfig.timeoutSec ?? 10,
+      });
+      setOutgoingTestResult(webhookResultMessage(result));
+    } catch (testError) {
+      setError(errorMessage(testError));
+    } finally {
+      setOutgoingTesting(false);
+    }
+  }
+
+  async function clearOutgoingSecret() {
+    if (!initial) {
+      setOutgoingSecret("");
+      setOutgoingSecretConfigured(false);
+      return;
+    }
+    try {
+      await invoke<boolean>("automation_outgoing_token_clear", { id: initial.id });
+      setOutgoingSecret("");
+      setOutgoingSecretConfigured(false);
+    } catch (clearError) {
+      setError(errorMessage(clearError));
+    }
+  }
+
   async function submit() {
     const hasGoal =
-      actionKind === "mission" ? (actionConfig.goal ?? draft.prompt).trim() : draft.prompt.trim();
+      actionKind === "mission"
+        ? (actionConfig.goal ?? draft.prompt).trim()
+        : actionKind === "webhook"
+          ? (actionConfig.url ?? "").trim()
+          : draft.prompt.trim();
     if (!draft.name.trim() || !hasGoal || saving) return;
     if (
       draft.triggerKind === "webhook" &&
@@ -521,13 +582,21 @@ function AutomationForm({
     setSaving(true);
     setError(null);
     try {
-      await save({
+      const saved = await save({
         ...draft,
         name: draft.name.trim(),
         description: draft.description.trim(),
         prompt: draft.prompt.trim(),
         triggerConfig: configFrom(draft.triggerKind, fields),
       });
+      if (saved && actionKind === "webhook" && outgoingSecret.trim()) {
+        const configured = await invoke<boolean>("automation_outgoing_token_set", {
+          id: saved.id,
+          token: outgoingSecret.trim(),
+        });
+        setOutgoingSecret("");
+        setOutgoingSecretConfigured(Boolean(configured));
+      }
       onSaved(draft.id === null);
     } catch (saveError) {
       setError(errorMessage(saveError));
@@ -623,7 +692,7 @@ function AutomationForm({
           <div className="field">
             <span>{t("automations.form.action")}</span>
             <div className="automation-triggers" role="tablist">
-              {(["prompt", "mission"] as const).map((kind) => (
+              {(["prompt", "mission", "webhook"] as const).map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -686,6 +755,93 @@ function AutomationForm({
                 />
               </label>
             </div>
+          )}
+
+          {actionKind === "webhook" && (
+            <>
+              <div className="profile-editor-grid">
+                <label className="field">
+                  <span>{t("automations.form.outgoingUrl")}</span>
+                  <input
+                    value={actionConfig.url ?? ""}
+                    placeholder="https://example.test/webhook"
+                    onChange={(event) => updateActionConfig({ url: event.target.value })}
+                    data-testid="automation-outgoing-url"
+                  />
+                </label>
+                <label className="field">
+                  <span>{t("automations.form.outgoingTimeout")}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={actionConfig.timeoutSec ?? 10}
+                    onChange={(event) =>
+                      updateActionConfig({
+                        timeoutSec: event.target.value ? Number(event.target.value) : undefined,
+                      })
+                    }
+                    data-testid="automation-outgoing-timeout"
+                  />
+                </label>
+                <label className="field">
+                  <span>{t("automations.form.outgoingSecret")}</span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={outgoingSecret}
+                    placeholder={
+                      outgoingSecretConfigured
+                        ? t("automations.form.outgoingSecretStored")
+                        : t("automations.form.outgoingSecretOptional")
+                    }
+                    onChange={(event) => setOutgoingSecret(event.target.value)}
+                    data-testid="automation-outgoing-secret"
+                  />
+                </label>
+                <div className="field">
+                  <span>{t("automations.form.outgoingStatus")}</span>
+                  <p className="field-hint" data-testid="automation-outgoing-status">
+                    {outgoingSecretConfigured
+                      ? t("automations.form.outgoingSecretConfigured")
+                      : t("automations.form.outgoingSecretNone")}
+                  </p>
+                  <div className="automation-outgoing-actions">
+                    <button
+                      type="button"
+                      className="cta-button"
+                      onClick={() => void testOutgoing()}
+                      disabled={outgoingTesting || !(actionConfig.url ?? "").trim()}
+                      data-testid="automation-outgoing-test"
+                    >
+                      {outgoingTesting
+                        ? t("automations.form.outgoingTesting")
+                        : t("automations.form.outgoingTest")}
+                    </button>
+                    {initial && outgoingSecretConfigured && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => void clearOutgoingSecret()}
+                        data-testid="automation-outgoing-secret-clear"
+                      >
+                        {t("automations.form.outgoingSecretClear")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <p className="field-hint">{t("automations.form.outgoingHint")}</p>
+              {outgoingTestResult && (
+                <p
+                  className="field-hint webhook-test-result"
+                  role="status"
+                  data-testid="automation-outgoing-test-result"
+                >
+                  {outgoingTestResult}
+                </p>
+              )}
+            </>
           )}
 
           <div className="field">
@@ -1131,7 +1287,9 @@ function AutomationForm({
               !draft.name.trim() ||
               !(actionKind === "mission"
                 ? (actionConfig.goal ?? draft.prompt).trim()
-                : draft.prompt.trim()) ||
+                : actionKind === "webhook"
+                  ? (actionConfig.url ?? "").trim()
+                  : draft.prompt.trim()) ||
               saving
             }
           >

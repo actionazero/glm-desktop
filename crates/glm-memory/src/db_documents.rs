@@ -297,22 +297,26 @@ impl Db {
 
     pub fn list_documents(&self) -> Result<Vec<Document>, MemoryError> {
         let connection = self.lock()?;
-        let mut statement = connection.prepare(
-            "SELECT id, name, path, kind, size, chars, pages, title, status, error,
-                    chunk_count, embed_model, created_at, updated_at, indexed_at
-             FROM documents ORDER BY updated_at DESC, name ASC",
-        )?;
-        let rows = statement.query_map([], map_document)?;
-        let mut documents = Vec::new();
-        for row in rows {
-            documents.push(row?);
-        }
+        let mut documents = {
+            let mut statement = connection.prepare(
+                "SELECT id, name, path, kind, size, chars, pages, title, status, error,
+                        chunk_count, embed_model, created_at, updated_at, indexed_at
+                 FROM documents ORDER BY updated_at DESC, name ASC",
+            )?;
+            let rows = statement.query_map([], map_document)?;
+            let mut documents = Vec::new();
+            for row in rows {
+                documents.push(row?);
+            }
+            documents
+        };
+        attach_document_tags(&connection, &mut documents)?;
         Ok(documents)
     }
 
     pub fn get_document(&self, id: &str) -> Result<Option<Document>, MemoryError> {
         let connection = self.lock()?;
-        Ok(connection
+        let mut document: Option<Document> = connection
             .query_row(
                 "SELECT id, name, path, kind, size, chars, pages, title, status, error,
                         chunk_count, embed_model, created_at, updated_at, indexed_at
@@ -320,12 +324,16 @@ impl Db {
                 [id],
                 map_document,
             )
-            .optional()?)
+            .optional()?;
+        if let Some(document) = document.as_mut() {
+            document.tags = document_tags_for(&connection, &document.id)?;
+        }
+        Ok(document)
     }
 
     pub fn document_by_path(&self, path: &str) -> Result<Option<Document>, MemoryError> {
         let connection = self.lock()?;
-        Ok(connection
+        let mut document: Option<Document> = connection
             .query_row(
                 "SELECT id, name, path, kind, size, chars, pages, title, status, error,
                         chunk_count, embed_model, created_at, updated_at, indexed_at
@@ -333,7 +341,131 @@ impl Db {
                 [path],
                 map_document,
             )
-            .optional()?)
+            .optional()?;
+        if let Some(document) = document.as_mut() {
+            document.tags = document_tags_for(&connection, &document.id)?;
+        }
+        Ok(document)
+    }
+
+    /// Collections/étiquettes d'un document.
+    pub fn list_document_tags(&self, document_id: &str) -> Result<Vec<String>, MemoryError> {
+        let connection = self.lock()?;
+        document_tags_for(&connection, document_id)
+    }
+
+    /// Toutes les collections utilisées, triées.
+    pub fn list_all_document_tags(&self) -> Result<Vec<String>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement =
+            connection.prepare("SELECT DISTINCT tag FROM document_tags ORDER BY tag ASC")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut tags = Vec::new();
+        for row in rows {
+            tags.push(row?);
+        }
+        Ok(tags)
+    }
+
+    /// Remplace les étiquettes d'un document.
+    pub fn set_document_tags(
+        &self,
+        document_id: &str,
+        tags: &[String],
+    ) -> Result<Vec<String>, MemoryError> {
+        let normalized = normalize_document_tags(tags);
+        let mut connection = self.lock()?;
+        let exists: Option<String> = connection
+            .query_row(
+                "SELECT id FROM documents WHERE id = ?1",
+                [document_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(MemoryError::Invalid(format!(
+                "document inconnu : {document_id}"
+            )));
+        }
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM document_tags WHERE document_id = ?1",
+            [document_id],
+        )?;
+        let now = now_ms();
+        for tag in &normalized {
+            transaction.execute(
+                "INSERT INTO document_tags (document_id, tag, created_at) VALUES (?1, ?2, ?3)",
+                params![document_id, tag, now],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(normalized)
+    }
+
+    /// Ajoute des étiquettes à plusieurs documents (union, sans doublon).
+    pub fn add_document_tags(
+        &self,
+        document_ids: &[String],
+        tags: &[String],
+    ) -> Result<usize, MemoryError> {
+        let normalized = normalize_document_tags(tags);
+        if normalized.is_empty() || document_ids.is_empty() {
+            return Ok(0);
+        }
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let now = now_ms();
+        let mut affected = 0usize;
+        for id in document_ids {
+            let exists: Option<String> = transaction
+                .query_row("SELECT id FROM documents WHERE id = ?1", [id], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            if exists.is_none() {
+                continue;
+            }
+            affected += 1;
+            for tag in &normalized {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO document_tags (document_id, tag, created_at)
+                     VALUES (?1, ?2, ?3)",
+                    params![id, tag, now],
+                )?;
+            }
+        }
+        transaction.commit()?;
+        Ok(affected)
+    }
+
+    /// Retire des étiquettes de plusieurs documents.
+    pub fn remove_document_tags(
+        &self,
+        document_ids: &[String],
+        tags: &[String],
+    ) -> Result<usize, MemoryError> {
+        let normalized = normalize_document_tags(tags);
+        if normalized.is_empty() || document_ids.is_empty() {
+            return Ok(0);
+        }
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let mut affected = 0usize;
+        for id in document_ids {
+            let mut removed = 0usize;
+            for tag in &normalized {
+                removed += transaction.execute(
+                    "DELETE FROM document_tags WHERE document_id = ?1 AND tag = ?2",
+                    params![id, tag],
+                )?;
+            }
+            if removed > 0 {
+                affected += 1;
+            }
+        }
+        transaction.commit()?;
+        Ok(affected)
     }
 
     /// Crée ou met à jour la fiche d'un document et efface ses anciens
@@ -412,6 +544,7 @@ impl Db {
             created_at,
             updated_at: now,
             indexed_at: None,
+            tags: Vec::new(),
         })
     }
 
@@ -479,6 +612,10 @@ impl Db {
             "DELETE FROM document_chunks WHERE document_id = ?1",
             [document_id],
         )?;
+        transaction.execute(
+            "DELETE FROM document_tags WHERE document_id = ?1",
+            [document_id],
+        )?;
         transaction.execute("DELETE FROM documents WHERE id = ?1", [document_id])?;
         transaction.commit()?;
         Ok(())
@@ -527,6 +664,18 @@ impl Db {
         document_id: Option<&str>,
         kind: Option<&str>,
     ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
+        self.search_document_chunks_fts_collection(query, limit, document_id, kind, None)
+    }
+
+    /// Recherche plein texte (BM25), filtrée par document, type et/ou collection.
+    pub fn search_document_chunks_fts_collection(
+        &self,
+        query: &str,
+        limit: u32,
+        document_id: Option<&str>,
+        kind: Option<&str>,
+        tag: Option<&str>,
+    ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
         let Some(fts) = fts_query(query) else {
             return Ok(Vec::new());
         };
@@ -540,9 +689,12 @@ impl Db {
              WHERE document_chunks_fts MATCH ?1
                AND (?3 IS NULL OR c.document_id = ?3)
                AND (?4 IS NULL OR d.kind = ?4)
+               AND (?5 IS NULL OR EXISTS (
+                    SELECT 1 FROM document_tags dt WHERE dt.document_id = d.id AND dt.tag = ?5
+               ))
              ORDER BY bm25(document_chunks_fts) LIMIT ?2",
         )?;
-        let rows = statement.query_map(params![fts, limit, document_id, kind], |row| {
+        let rows = statement.query_map(params![fts, limit, document_id, kind, tag], |row| {
             Ok(DocumentChunkRow {
                 chunk_id: row.get(0)?,
                 document_id: row.get(1)?,
@@ -586,6 +738,17 @@ impl Db {
         document_id: Option<&str>,
         kind: Option<&str>,
     ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
+        self.document_chunk_vectors_collection(model, document_id, kind, None)
+    }
+
+    /// Charge les extraits vectorisés, filtrés par document, type et/ou collection.
+    pub fn document_chunk_vectors_collection(
+        &self,
+        model: Option<&str>,
+        document_id: Option<&str>,
+        kind: Option<&str>,
+        tag: Option<&str>,
+    ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT c.id, d.id, d.name, d.path, c.seq, c.content, c.section, c.page,
@@ -596,9 +759,12 @@ impl Db {
                AND (?1 IS NULL OR c.embed_model = ?1)
                AND (?2 IS NULL OR c.document_id = ?2)
                AND (?3 IS NULL OR d.kind = ?3)
+               AND (?4 IS NULL OR EXISTS (
+                    SELECT 1 FROM document_tags dt WHERE dt.document_id = d.id AND dt.tag = ?4
+               ))
              ORDER BY c.document_id, c.seq",
         )?;
-        let rows = statement.query_map(params![model, document_id, kind], |row| {
+        let rows = statement.query_map(params![model, document_id, kind, tag], |row| {
             let blob: Vec<u8> = row.get(8)?;
             Ok(DocumentVectorRow {
                 chunk_id: row.get(0)?,
@@ -727,4 +893,128 @@ impl Db {
     }
 
     // ---- Galerie d'images ----------------------------------------------
+}
+
+fn document_tags_for(
+    connection: &Connection,
+    document_id: &str,
+) -> Result<Vec<String>, MemoryError> {
+    let mut statement = connection
+        .prepare("SELECT tag FROM document_tags WHERE document_id = ?1 ORDER BY tag ASC")?;
+    let rows = statement.query_map([document_id], |row| row.get::<_, String>(0))?;
+    let mut tags = Vec::new();
+    for row in rows {
+        tags.push(row?);
+    }
+    Ok(tags)
+}
+
+fn attach_document_tags(
+    connection: &Connection,
+    documents: &mut [Document],
+) -> Result<(), MemoryError> {
+    for document in documents {
+        document.tags = document_tags_for(connection, &document.id)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod collection_tests {
+    use super::*;
+
+    #[test]
+    fn document_tags_crud_and_cleanup() {
+        let db = Db::open_in_memory().expect("base");
+        let first = db
+            .upsert_document("/tmp/a.md", "a.md", "text", 10, 10, None, None)
+            .expect("doc")
+            .id;
+        let second = db
+            .upsert_document("/tmp/b.md", "b.md", "text", 10, 10, None, None)
+            .expect("doc")
+            .id;
+        db.add_document_tags(
+            &[first.clone(), second.clone()],
+            &["Travail".into(), "rust".into()],
+        )
+        .expect("ajout");
+        assert_eq!(
+            db.list_document_tags(&first).expect("tags"),
+            vec!["rust".to_string(), "travail".to_string()]
+        );
+        assert_eq!(
+            db.list_all_document_tags().expect("all"),
+            vec!["rust".to_string(), "travail".to_string()]
+        );
+        let replaced = db
+            .set_document_tags(&first, &["alpha".into()])
+            .expect("remplacement");
+        assert_eq!(replaced, vec!["alpha".to_string()]);
+        db.remove_document_tags(&[second.clone(), first.clone()], &["travail".into()])
+            .expect("retrait");
+        let listed = db.list_documents().expect("liste");
+        let first_doc = listed.iter().find(|doc| doc.id == first).expect("doc");
+        assert_eq!(first_doc.tags, vec!["alpha".to_string()]);
+        let second_doc = listed.iter().find(|doc| doc.id == second).expect("doc");
+        assert_eq!(second_doc.tags, vec!["rust".to_string()]);
+        db.delete_document(&first).expect("suppression");
+        let connection = db.lock().expect("lock");
+        let count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM document_tags WHERE document_id = ?1",
+                [&first],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn search_filters_by_collection() {
+        let db = Db::open_in_memory().expect("base");
+        let doc = db
+            .upsert_document("/tmp/rust.md", "rust.md", "text", 10, 10, None, None)
+            .expect("doc");
+        let drafts = vec![DocumentChunkDraft {
+            content: "kangourou marsupial rust".into(),
+            section: None,
+            page: None,
+            chars: 23,
+            content_hash: "hash".into(),
+            embedding: None,
+            embed_model: None,
+        }];
+        db.replace_document_chunks(&doc.id, &drafts, None)
+            .expect("chunks");
+        db.set_document_tags(&doc.id, &["travail".into()])
+            .expect("tag");
+        let hits = db
+            .search_document_chunks_fts_collection("kangourou", 5, None, None, Some("travail"))
+            .expect("recherche");
+        assert_eq!(hits.len(), 1);
+        assert!(db
+            .search_document_chunks_fts_collection("kangourou", 5, None, None, Some("perso"))
+            .expect("recherche")
+            .is_empty());
+        assert_eq!(
+            db.search_document_chunks_fts_collection("kangourou", 5, None, None, None)
+                .expect("recherche")
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn normalizes_document_tags() {
+        let normalized = normalize_document_tags(&[
+            "  Rust ".into(),
+            "rust".into(),
+            "".into(),
+            "un-tag-tres-long-qui-depasse-la-limite-de-trente-deux-caracteres".into(),
+        ]);
+        assert_eq!(normalized.len(), 2);
+        assert_eq!(normalized[0], "rust");
+        assert!(normalized[1].chars().count() <= 32);
+    }
 }
