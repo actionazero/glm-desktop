@@ -3,10 +3,13 @@ import {
   Archive,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Eye,
   GitBranch,
   GitCommitHorizontal,
   History,
   Loader2,
+  Minus,
+  Plus,
   RefreshCw,
   ScrollText,
   UserRound,
@@ -16,6 +19,7 @@ import type { GitFileStatus } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useStudioStore } from "../store/studio";
 import { translate, type MessageKey } from "../i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 function statusLabel(file: GitFileStatus): string {
   if (file.untracked) return "??";
@@ -46,7 +50,19 @@ export function GitPanel({
   const clearBlame = useStudioStore((state) => state.clearBlame);
   const blameLoading = useStudioStore((state) => state.blameLoading);
   const gitFocus = useStudioStore((state) => state.gitFocus);
+  const stagePaths = useStudioStore((state) => state.stagePaths);
+  const unstagePaths = useStudioStore((state) => state.unstagePaths);
+  const previewStagedDiff = useStudioStore((state) => state.previewStagedDiff);
+  const commitChanges = useStudioStore((state) => state.commit);
   const [stashMessage, setStashMessage] = useState("");
+  const [commitMessage, setCommitMessage] = useState("");
+  const [amend, setAmend] = useState(false);
+  const [commitPreview, setCommitPreview] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [commitBusy, setCommitBusy] = useState(false);
+  const [confirmCommit, setConfirmCommit] = useState(false);
+  const [commitNotice, setCommitNotice] = useState<string | null>(null);
+  const [stageBusy, setStageBusy] = useState<string | null>(null);
 
   useEffect(() => {
     if (!gitFocus) return;
@@ -61,6 +77,49 @@ export function GitPanel({
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
+
+  const stagedFiles = (status?.files ?? []).filter((file) => file.staged);
+  const canCommit =
+    Boolean(commitMessage.trim()) &&
+    (amend || stagedFiles.length > 0) &&
+    !commitBusy &&
+    gitAvailable !== false;
+
+  async function toggleStage(file: GitFileStatus) {
+    setStageBusy(file.path);
+    const ok = file.staged ? await unstagePaths([file.path]) : await stagePaths([file.path]);
+    if (ok) setCommitPreview(null);
+    setStageBusy(null);
+  }
+
+  async function togglePreview() {
+    if (commitPreview !== null) {
+      setCommitPreview(null);
+      return;
+    }
+    setPreviewLoading(true);
+    const text = await previewStagedDiff();
+    setCommitPreview(text.trim() ? text : t("studio.git.noStaged"));
+    setPreviewLoading(false);
+  }
+
+  async function runCommit() {
+    setConfirmCommit(false);
+    setCommitBusy(true);
+    const result = await commitChanges(commitMessage, amend);
+    setCommitBusy(false);
+    if (!result) return;
+    setCommitMessage("");
+    setAmend(false);
+    setCommitPreview(null);
+    setCommitNotice(
+      t("studio.git.commitDone", {
+        short: result.short,
+        subject: result.subject,
+      }),
+    );
+    window.setTimeout(() => setCommitNotice(null), 5000);
+  }
 
   return (
     <div className="studio-git">
@@ -157,6 +216,18 @@ export function GitPanel({
                   </button>
                   <button
                     type="button"
+                    className="text-button studio-git-stage-toggle"
+                    onClick={() => void toggleStage(file)}
+                    disabled={stageBusy === file.path}
+                    title={file.staged ? t("studio.git.unstage") : t("studio.git.stage")}
+                    aria-label={file.staged ? t("studio.git.unstage") : t("studio.git.stage")}
+                    data-testid={`git-toggle-stage-${file.path}`}
+                  >
+                    {file.staged ? <Minus size={12} /> : <Plus size={12} />}
+                    {file.staged ? t("studio.git.unstage") : t("studio.git.stage")}
+                  </button>
+                  <button
+                    type="button"
                     className="text-button"
                     onClick={() => void openDiff(false, file.path)}
                     title={t("studio.git.diffFile")}
@@ -175,6 +246,100 @@ export function GitPanel({
               ))}
               {status?.clean && <li className="studio-git-empty">{t("studio.git.noChange")}</li>}
             </ul>
+          </section>
+
+          <section className="studio-git-commit-panel" data-testid="git-commit-panel">
+            <h4 className="studio-git-subtitle">
+              <GitCommitHorizontal size={14} /> {t("studio.git.commitTitle")}
+            </h4>
+            <p className="studio-note">{t("studio.git.commitHint")}</p>
+            <div className="studio-git-staged-summary">
+              <span>
+                {t("studio.git.stagedFiles")} : {stagedFiles.length}
+              </span>
+              {stagedFiles.length > 0 ? (
+                <ul className="studio-git-staged-list">
+                  {stagedFiles.map((file) => (
+                    <li key={file.path}>
+                      <code>{file.path}</code>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => void toggleStage(file)}
+                        disabled={stageBusy === file.path}
+                        title={t("studio.git.unstage")}
+                        aria-label={`${t("studio.git.unstage")} ${file.path}`}
+                      >
+                        <Minus size={12} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="studio-git-empty">{t("studio.git.noStaged")}</span>
+              )}
+            </div>
+            <label className="field studio-git-commit-message">
+              <span>{t("studio.git.commitMessage")}</span>
+              <textarea
+                rows={3}
+                value={commitMessage}
+                maxLength={5000}
+                placeholder={t("studio.git.commitPlaceholder")}
+                onChange={(event) => setCommitMessage(event.target.value)}
+                data-testid="git-commit-message"
+              />
+            </label>
+            <label className="profile-tool profile-tool--switch studio-git-amend">
+              <input
+                type="checkbox"
+                checked={amend}
+                onChange={(event) => setAmend(event.target.checked)}
+                data-testid="git-commit-amend"
+              />
+              <span>{t("studio.git.amend")}</span>
+            </label>
+            {amend && <p className="studio-note">{t("studio.git.amendHint")}</p>}
+            {commitPreview !== null && (
+              <pre className="studio-git-commit-preview" data-testid="git-commit-preview">
+                {commitPreview}
+              </pre>
+            )}
+            <div className="studio-git-commit-actions">
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => void togglePreview()}
+                disabled={previewLoading}
+                data-testid="git-commit-preview-button"
+              >
+                {previewLoading ? (
+                  <Loader2 size={13} className="studio-spin" />
+                ) : (
+                  <Eye size={13} strokeWidth={1.6} />
+                )}
+                {commitPreview !== null ? t("studio.git.hidePreview") : t("studio.git.preview")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => setConfirmCommit(true)}
+                disabled={!canCommit}
+                data-testid="git-commit-button"
+              >
+                {commitBusy ? (
+                  <Loader2 size={13} className="studio-spin" />
+                ) : (
+                  <GitCommitHorizontal size={13} strokeWidth={1.6} />
+                )}
+                {t("studio.git.commit")}
+              </button>
+            </div>
+            {commitNotice && (
+              <p className="studio-git-commit-notice" role="status">
+                {commitNotice}
+              </p>
+            )}
           </section>
 
           <section
@@ -326,6 +491,20 @@ export function GitPanel({
           )}
         </>
       )}
+      <ConfirmDialog
+        open={confirmCommit}
+        title={t("studio.confirm.commit.title")}
+        message={
+          t("studio.confirm.commit.message", {
+            branch: status?.branch || "—",
+            count: stagedFiles.length,
+            message: commitMessage.trim(),
+          }) + (amend ? ` ${t("studio.git.amendHint")}` : "")
+        }
+        confirmLabel={t("studio.git.commit")}
+        onCancel={() => setConfirmCommit(false)}
+        onConfirm={() => void runCommit()}
+      />
     </div>
   );
 }

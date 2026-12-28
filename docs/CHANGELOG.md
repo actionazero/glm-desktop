@@ -2,6 +2,58 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.43.0] — 2026-12-28
+
+### Ajouté
+- **Studio — commit Git supervisé** : indexation/désindexation des fichiers
+  modifiés, prévisualisation du diff indexé, message et option `amend`,
+  confirmation explicite (`approved: true`), refus des fichiers sensibles et
+  des conflits, hooks Git exécutés normalement, erreurs remontées et
+  rafraîchissement statut/historique ; aucun push automatique
+  (`studio_git_stage`, `studio_git_unstage`, `studio_git_commit`).
+- **Prompts à variables** : syntaxe `{{nom}}` et `{{nom|défaut}}`, formulaire
+  de remplissage à l'insertion dans le composeur, aperçu du prompt final et
+  mémorisation des dernières valeurs par prompt ; compatible recherche, tags,
+  export/import JSON et bibliothèque des automatisations.
+- **Archive complète de conversation (`.zip`)** : export
+  `transcript.md` + `manifest.json` structuré (messages, raisonnement, appels
+  d'outils, métadonnées, pièces jointes) + fichiers joints ; réimport avec
+  aperçu, détection des doublons, copie forcée optionnelle et restauration des
+  pièces jointes dans la session.
+- **Connecteur RSS / Atom** (16e connecteur) : URL de flux, intervalle
+  configurable (5–1 440 min), test sans secret, déduplication des entrées,
+  extraction titre/lien/résumé/date, journal de synchronisation et événements
+  `read_feed` exploitables par les automatisations.
+- **Profil portable `.glmprofile` étendu (v2)** : compétences personnalisées,
+  modèles de missions et automatisations (sans secrets) en plus des réglages,
+  bots, prompts et rôles ; aperçu détaillé avant import, choix fusion ou
+  remplacement, conservation des secrets locaux.
+
+### Modifié
+- OpenAPI 3.1 (`2.43.0`, schéma 50 inchangé), `docs/PROVIDERS.md`,
+  `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF (36 pages) et pages `.io`
+  mis à jour ; tests Rust/Vitest/E2E 2.43 ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **808 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (430 tests) OK ;
+  `pnpm e2e` (86 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.43.0-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à
+  compléter) ;
+- `GLM-Desktop_2.43.0_amd64.AppImage` (taille à compléter, SHA256 à
+  compléter) ;
+- `glm-desktop-2.43.0.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter,
+  taille et SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.43.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.43.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.43.0-1 (à compléter).
+
 ## [2.42.0] — 2026-12-28
 
 ### Ajouté

@@ -9,9 +9,10 @@ use tauri::State;
 
 use crate::state::AppState;
 use crate::studio::{
-    self, ContentSearchOptions, GitBlameView, GitBranchesView, GitDiffView, GitLogView,
-    GitStashView, GitStatusView, HunkApplyResult, HunkDirection, HunkRequest, StudioContentSearch,
-    StudioFile, StudioList, StudioReplaceResult, StudioSaveResult, StudioSearch, Workspace,
+    self, ContentSearchOptions, GitBlameView, GitBranchesView, GitCommitResult, GitDiffView,
+    GitLogView, GitStashView, GitStatusView, HunkApplyResult, HunkDirection, HunkRequest,
+    StudioContentSearch, StudioFile, StudioList, StudioReplaceResult, StudioSaveResult,
+    StudioSearch, Workspace,
 };
 
 #[tauri::command(async)]
@@ -180,4 +181,35 @@ pub async fn studio_git_diff(
 ) -> Result<GitDiffView, String> {
     let workspace = Workspace::open(&state)?;
     studio::diff_view(&workspace, staged, path.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn studio_git_stage(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    approved: bool,
+) -> Result<GitStatusView, String> {
+    let workspace = Workspace::open(&state)?;
+    studio::stage_paths(&workspace, &paths, true, approved).await
+}
+
+#[tauri::command]
+pub async fn studio_git_unstage(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    approved: bool,
+) -> Result<GitStatusView, String> {
+    let workspace = Workspace::open(&state)?;
+    studio::stage_paths(&workspace, &paths, false, approved).await
+}
+
+#[tauri::command]
+pub async fn studio_git_commit(
+    state: State<'_, AppState>,
+    message: String,
+    amend: bool,
+    approved: bool,
+) -> Result<GitCommitResult, String> {
+    let workspace = Workspace::open(&state)?;
+    studio::commit(&workspace, &message, amend, approved).await
 }

@@ -543,7 +543,8 @@ export const fr = {
   "settings.import.intro":
     "Importez un export ChatGPT, Claude ou GLM Desktop. Un aperçu est affiché avant toute écriture.",
   "settings.import.format": "Format",
-  "settings.import.formatHint": "La détection automatique reconnaît les trois formats.",
+  "settings.import.formatHint":
+    "La détection automatique reconnaît les trois formats JSON et les archives complètes .zip.",
   "settings.import.format.auto": "Détection automatique",
   "settings.import.format.chatgpt": "ChatGPT (conversations.json)",
   "settings.import.format.claude": "Claude (conversations.json)",
@@ -1907,7 +1908,7 @@ export const fr = {
   "connections.filter.all": "Tout",
   "connections.category.messaging": "Messageries",
   "connections.category.email-calendar": "Email & Calendrier",
-  "connections.category.productivity": "Productivité & Forge",
+  "connections.category.productivity": "Productivité & Veille",
   "connections.tabConnectors": "Connecteurs",
   "connections.retry": "Réessayer",
   "connections.retryAt": "Prochaine tentative : {time}",
@@ -2842,14 +2843,15 @@ export const fr = {
     "Exportez un bundle complet (.glmbackup) chiffré avec age (phrase secrète) ou restaurez une sauvegarde avec contrôle d’intégrité, compteurs et conflits. Les secrets sont exclus par défaut.",
   "data.profile.title": "Profil portable .glmprofile",
   "data.profile.hint":
-    "Exporte ou importe vos réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents — sans secrets ni conversations.",
+    "Exporte ou importe vos réglages non sensibles, bots personnalisés, prompts, rôles de sous-agents, compétences personnalisées, modèles de missions et automatisations — sans secrets ni conversations.",
   "data.profile.export": "Exporter le profil",
   "data.profile.exportHint": "Fichier JSON .glmprofile à transférer vers une autre machine.",
   "data.profile.import": "Importer un profil",
-  "data.profile.importHint": "Fusionne les éléments du profil dans la configuration actuelle.",
+  "data.profile.importHint":
+    "Prévisualise le contenu puis choisit entre fusion et remplacement, sans jamais toucher aux secrets locaux.",
   "data.profile.exported": "Profil exporté : {path}",
   "data.profile.imported":
-    "Profil importé : {settings} réglage(s), {bots} bot(s), {prompts} prompt(s), {templates} rôle(s).",
+    "Profil importé : {settings} réglage(s), {bots} bot(s), {prompts} prompt(s), {templates} rôle(s), {skills} compétence(s), {missions} mission(s), {automations} automatisation(s).",
   "data.compact.backup": "Sauvegarde pré-compaction : {path} ({size})",
   "data.compact.duration": "Durée : {duration}",
   "data.compact.wal": "WAL : {before} → {after}",
@@ -3111,6 +3113,75 @@ export const fr = {
     "Les éléments absents du bundle seront ajoutés à la base actuelle, sans écraser l’existant.",
   "data.restore.confirmMessage.duplicate":
     "Les conversations, bots, prompts et automatisations du bundle seront importés avec de nouveaux identifiants.",
+  "export.zip": "Exporter l'archive complète (.zip)",
+  "studio.git.commitTitle": "Commit supervisé",
+  "studio.git.commitHint":
+    "Indexez les fichiers à inclure, vérifiez l’aperçu puis confirmez. Aucun push automatique ; les hooks Git s’exécutent normalement.",
+  "studio.git.stagedFiles": "Fichiers indexés",
+  "studio.git.noStaged": "Aucun fichier indexé.",
+  "studio.git.commitMessage": "Message de commit",
+  "studio.git.commitPlaceholder": "Décrivez la modification…",
+  "studio.git.amend": "Amender le dernier commit",
+  "studio.git.amendHint":
+    "Le dernier commit sera réécrit (message et contenu indexé). Aucun push automatique.",
+  "studio.git.preview": "Prévisualiser le diff indexé",
+  "studio.git.hidePreview": "Masquer l’aperçu",
+  "studio.git.commit": "Créer le commit",
+  "studio.git.commitDone": "Commit {short} créé : {subject}",
+  "studio.git.stage": "Indexer",
+  "studio.git.unstage": "Désindexer",
+  "studio.confirm.commit.title": "Créer ce commit ?",
+  "studio.confirm.commit.message":
+    "Branche {branch} · {count} fichier(s) indexé(s).\nMessage : « {message} ».\nLes hooks Git seront exécutés ; aucun push ne sera effectué.",
+  "prompts.form.contentHint": "Variables possibles : {{nom}} ou {{nom|valeur par défaut}}.",
+  "prompts.variables.title": "Variables du prompt",
+  "prompts.variables.hint":
+    "Renseignez les valeurs ; la valeur par défaut s’applique si un champ reste vide.",
+  "prompts.variables.default": "Défaut : {value}",
+  "prompts.variables.preview": "Aperçu du prompt final",
+  "prompts.variables.insert": "Insérer le prompt",
+  "settings.import.archive.title": "Archive complète de conversation",
+  "settings.import.archive.summary":
+    "{messages} message(s), {attachments} pièce(s) jointe(s), {tools} appel(s) d’outil(s) · {format}",
+  "settings.import.archive.allowDuplicate": "Importer quand même (créer une copie)",
+  "settings.import.archive.actionHint":
+    "Restaure la conversation, le raisonnement, les appels d’outils et les pièces jointes dans une nouvelle session.",
+  "settings.import.archive.duplicateHint":
+    "Cette archive a déjà été importée : cochez « Importer quand même » pour en créer une copie, sinon elle sera ignorée.",
+  "settings.import.archive.done":
+    "Archive importée : {messages} message(s), {attachments} pièce(s) jointe(s), {tools} appel(s) d’outil(s).",
+  "settings.import.archive.skipped": "Archive déjà importée : doublon ignoré.",
+  "settings.import.archive.confirmTitle": "Importer cette archive complète ?",
+  "settings.import.archive.confirmMessage":
+    "La conversation « {title} » ({messages} message(s), {attachments} pièce(s) jointe(s)) sera restaurée dans une nouvelle session avec ses pièces jointes.",
+  "connections.auth.none": "Accès public (aucun secret)",
+  "connections.rss.label": "RSS / Atom",
+  "connections.rss.description":
+    "Surveille un flux RSS ou Atom, déduplique les entrées et publie chaque nouveauté dans le flux et les automatisations.",
+  "connections.rss.steps":
+    "Renseignez l’URL du flux RSS/Atom, choisissez l’intervalle de vérification puis cliquez sur Tester.",
+  "connections.rss.interval": "Intervalle du flux (minutes)",
+  "connections.rss.intervalHint": "Entre 5 et 1 440 minutes.",
+  "connections.rss.urlHint": "URL complète du flux, par exemple https://site.example/flux.xml",
+  "data.profile.previewTitle": "Aperçu du profil",
+  "data.profile.previewMeta": "Profil v{version} · GLM Desktop {appVersion}",
+  "data.profile.counts":
+    "{settings} réglage(s), {bots} bot(s), {prompts} prompt(s), {templates} rôle(s), {skills} compétence(s), {missions} modèle(s) de mission, {automations} automatisation(s).",
+  "data.profile.mode": "Mode d’import",
+  "data.profile.mode.merge": "Fusionner",
+  "data.profile.mode.mergeHint":
+    "Met à jour les éléments du même identifiant et ajoute les nouveaux ; les secrets locaux sont conservés.",
+  "data.profile.mode.replace": "Remplacer",
+  "data.profile.mode.replaceHint":
+    "Remplace les bots personnalisés, prompts, rôles, compétences, modèles de missions et automatisations par ceux du profil ; les secrets locaux et fournisseurs sont conservés.",
+  "data.profile.confirmMergeTitle": "Importer le profil ?",
+  "data.profile.confirmMergeMessage":
+    "Les éléments du profil seront fusionnés avec la configuration actuelle ; les secrets locaux restent conservés.",
+  "data.profile.confirmReplaceTitle": "Remplacer les éléments du profil ?",
+  "data.profile.confirmReplaceMessage":
+    "Les bots personnalisés, prompts, rôles, compétences, modèles de missions et automatisations actuels seront remplacés par ceux du profil. Les secrets locaux restent conservés.",
+  "data.profile.importAction": "Importer",
+  "data.profile.cancel": "Annuler",
 } as const;
 
 export type MessageKey = keyof typeof fr;

@@ -63,10 +63,11 @@ pub enum ConnectorId {
     Gitlab,
     Linear,
     Nextcloud,
+    Rss,
 }
 
 impl ConnectorId {
-    pub const ALL: [ConnectorId; 15] = [
+    pub const ALL: [ConnectorId; 16] = [
         ConnectorId::Telegram,
         ConnectorId::Whatsapp,
         ConnectorId::Discord,
@@ -82,6 +83,7 @@ impl ConnectorId {
         ConnectorId::Gitlab,
         ConnectorId::Linear,
         ConnectorId::Nextcloud,
+        ConnectorId::Rss,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -101,6 +103,7 @@ impl ConnectorId {
             ConnectorId::Gitlab => "gitlab",
             ConnectorId::Linear => "linear",
             ConnectorId::Nextcloud => "nextcloud",
+            ConnectorId::Rss => "rss",
         }
     }
 
@@ -126,6 +129,7 @@ impl ConnectorId {
             ConnectorId::Gitlab => "GitLab",
             ConnectorId::Linear => "Linear",
             ConnectorId::Nextcloud => "Nextcloud",
+            ConnectorId::Rss => "RSS / Atom",
         }
     }
 
@@ -146,6 +150,7 @@ impl ConnectorId {
             ConnectorId::Gitlab => "git-branch",
             ConnectorId::Linear => "list",
             ConnectorId::Nextcloud => "file-text",
+            ConnectorId::Rss => "rss",
         }
     }
 
@@ -165,7 +170,8 @@ impl ConnectorId {
             | ConnectorId::Forgejo
             | ConnectorId::Gitlab
             | ConnectorId::Linear
-            | ConnectorId::Nextcloud => Category::Productivity,
+            | ConnectorId::Nextcloud
+            | ConnectorId::Rss => Category::Productivity,
         }
     }
 
@@ -177,6 +183,7 @@ impl ConnectorId {
             | ConnectorId::Notion => AuthKind::OAuth2,
             ConnectorId::Imap | ConnectorId::Nextcloud => AuthKind::Password,
             ConnectorId::Whatsapp => AuthKind::Gateway,
+            ConnectorId::Rss => AuthKind::None,
             _ => AuthKind::Token,
         }
     }
@@ -198,6 +205,7 @@ impl ConnectorId {
             ConnectorId::Forgejo | ConnectorId::Gitlab => &[ListRepos, ReadIssues, CreateIssue],
             ConnectorId::Linear => &[ReadIssues, CreateIssue],
             ConnectorId::Nextcloud => &[SearchNotes, ReadNote, CreateNote],
+            ConnectorId::Rss => &[ReadFeed],
         }
     }
 
@@ -217,7 +225,8 @@ impl ConnectorId {
             ConnectorId::Forgejo
             | ConnectorId::Nextcloud
             | ConnectorId::Imap
-            | ConnectorId::Whatsapp => None,
+            | ConnectorId::Whatsapp
+            | ConnectorId::Rss => None,
         }
     }
 }
@@ -247,6 +256,7 @@ pub enum AuthKind {
     Token,
     Password,
     Gateway,
+    None,
 }
 
 impl AuthKind {
@@ -256,6 +266,7 @@ impl AuthKind {
             AuthKind::Token => "token",
             AuthKind::Password => "password",
             AuthKind::Gateway => "gateway",
+            AuthKind::None => "none",
         }
     }
 }
@@ -276,6 +287,7 @@ pub enum Capability {
     CreateIssue,
     CreatePage,
     CreateNote,
+    ReadFeed,
 }
 
 impl Capability {
@@ -294,6 +306,7 @@ impl Capability {
             Capability::CreateIssue => "create_issue",
             Capability::CreatePage => "create_page",
             Capability::CreateNote => "create_note",
+            Capability::ReadFeed => "read_feed",
         }
     }
 
@@ -793,6 +806,9 @@ impl HttpConnection {
     pub fn new(id: ConnectorId, config: &ConnectorConfig, token: StoredToken) -> Self {
         let base_url = if config.base_url.trim().is_empty() {
             id.default_base_url().unwrap_or_default().to_string()
+        } else if id == ConnectorId::Rss {
+            // Un flux peut légitimement se terminer par « / » : on conserve l'URL telle quelle.
+            config.base_url.trim().to_string()
         } else {
             config.base_url.trim_end_matches('/').to_string()
         };
@@ -943,6 +959,7 @@ impl HttpConnection {
                     "WhatsApp géré par la passerelle".into(),
                 ))
             }
+            ConnectorId::Rss => return Err(ConnectError::Denied("RSS géré séparément".into())),
         };
         Ok(identity_from_ping(self.id, &value))
     }
@@ -1265,6 +1282,21 @@ impl HttpConnection {
                 )
                 .await?
             }
+            (ConnectorId::Rss, Capability::ReadFeed) => {
+                let parsed = reqwest::Url::parse(&self.base_url)
+                    .map_err(|_| ConnectError::Invalid("URL de flux invalide.".into()))?;
+                if !matches!(parsed.scheme(), "http" | "https") {
+                    return Err(ConnectError::Invalid(
+                        "Seules les URL http(s) sont autorisées pour un flux RSS / Atom.".into(),
+                    ));
+                }
+                if !parsed.username().is_empty() || parsed.password().is_some() {
+                    return Err(ConnectError::Invalid(
+                        "URL de flux refusée : identifiants intégrés.".into(),
+                    ));
+                }
+                self.get("").await?
+            }
             _ => {
                 return Err(ConnectError::Denied(format!(
                     "Capacité {} non disponible pour {}",
@@ -1285,10 +1317,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_contains_fifteen_connectors() {
-        assert_eq!(ConnectorId::ALL.len(), 15);
+    fn registry_contains_sixteen_connectors() {
+        assert_eq!(ConnectorId::ALL.len(), 16);
         let infos = connector_infos();
-        assert_eq!(infos.len(), 15);
+        assert_eq!(infos.len(), 16);
         assert!(infos.iter().all(|info| !info.capabilities.is_empty()));
         assert_eq!(
             ConnectorId::from_str("google-calendar"),
@@ -1301,6 +1333,10 @@ mod tests {
             ConnectorId::from_str("nextcloud"),
             Some(ConnectorId::Nextcloud)
         );
+        assert_eq!(ConnectorId::from_str("rss"), Some(ConnectorId::Rss));
+        let rss = connector_info(ConnectorId::Rss);
+        assert_eq!(rss.auth, AuthKind::None);
+        assert_eq!(rss.capabilities, vec!["read_feed".to_string()]);
     }
 
     #[test]

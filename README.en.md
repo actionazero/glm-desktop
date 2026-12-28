@@ -8,7 +8,21 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.42.0
+## What's new in 2.43.0
+
+- **Supervised Studio Git commit**: stage/unstage files, staged diff preview, amend, sensitive files
+  refused, Git hooks executed normally and never any automatic push.
+- **Prompt variables**: `{{name}}` / `{{name|default}}` templates with a fill-in form at insertion,
+  live final preview and last values remembered per prompt (search, tags, JSON export/import kept).
+- **Complete conversation ZIP archive**: `transcript.md` + structured JSON (reasoning, tool calls,
+  metadata, attachments) + files, duplicate-aware reimport restoring attachments into the session.
+- **RSS / Atom connector** (16 connectors): feed URL, per-feed interval, secret-free test,
+  deduplication and `read_feed` events usable by connector automation triggers.
+- **Extended portable `.glmprofile` v2**: custom skills, mission templates and automations in
+  addition to settings, bots, prompts and roles, with detailed preview, merge/replace choice and
+  local secrets preserved.
+
+### 2.42.0
 
 - **Customizable keyboard shortcuts**: combination capture, conflict detection, reset and persistence.
 - **Storage center**: disk usage breakdown, selective purge of embedding cache, code index and orphan
@@ -259,8 +273,9 @@ local model VRAM tiers and a signed supply chain.
   test machine (GTX 1660 Ti).
 - **Rich local toolbox**: 36 skills, 62 tools, 9 MCP servers, a read-only MCP gateway
   (`glm-desktop --mcp`), hybrid tool routing (BM25 + `nomic-embed-text` embeddings through
-  Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
-  connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
+  Ollama with local deterministic fallback, RRF), Tree-sitter code index, 16 service
+  connectors (including secret-free RSS / Atom feeds with per-feed interval and automation events),
+  hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
   (`plugins-optionnels/gallery`, with its gallery UI/settings shipped as a Minisign-signed
   dynamically loaded ES bundle from `plugins-ui/gallery`, sandboxed in an opaque-origin iframe
   with a permission allowlist and managed from Settings → Plugins) and age-encrypted `.glmbackup`
@@ -283,8 +298,16 @@ local model VRAM tiers and a signed supply chain.
   connector events, sealed by a verifiable SHA-256 hash chain (`audit_verify`), with automatic
   redaction of API keys, tokens, age identities and Bearer headers in reports and audit data
   (Settings → Audit log).
-- **Portable profiles**: `.glmprofile` export/import for non-sensitive settings, custom bots,
-  prompts and subagent roles (never secrets or conversations) from Settings → Data.
+- **Portable profiles**: `.glmprofile` v2 export/preview/import for non-sensitive settings, custom
+  bots, prompts, subagent roles, custom skills, mission templates and automations (never secrets or
+  conversations), with merge/replace modes preserving local secrets from Settings → Data.
+- **Prompt library & archives**: reusable prompts with `{{name|default}}` variables, preview and
+  remembered values; Markdown/HTML/PDF exports plus complete `.zip` conversation archives with
+  reasoning, tool calls and attachments restored on reimport.
+- **Supervised Studio Git commit**: stage/unstage, staged diff preview, amend, sensitive-path
+  refusal, Git hooks and clear errors without any automatic push.
+- **16 service connectors** including RSS / Atom feed watching (URL, interval, test, deduplication
+  and automation trigger events).
 - **Per-project tool policy**: `.glm/tool-policy.json` (`deny_tools`,
   `deny_shell_patterns`, `allowed_paths`) enforced before every tool call.
 - **Privacy**: no telemetry, secrets in Secret Service, cloud disabled unless explicitly
@@ -316,7 +339,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.42.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.43.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

@@ -4,6 +4,12 @@ import type { PromptInput, PromptItem } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
 import { errorMessage } from "../lib/tauri";
+import {
+  loadPromptVariableValues,
+  parsePromptVariables,
+  renderPromptTemplate,
+  savePromptVariableValues,
+} from "../lib/promptVariables";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -35,6 +41,8 @@ export function PromptLibrary() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [variablePrompt, setVariablePrompt] = useState<PromptItem | null>(null);
+  const [variableValues, setVariableValues] = useState<Record<string, string>>({});
   const fileInput = useRef<HTMLInputElement>(null);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -62,13 +70,41 @@ export function PromptLibrary() {
     );
   }, [prompts, query]);
 
-  function insert(prompt: PromptItem) {
-    window.dispatchEvent(new CustomEvent("glm:composer-draft", { detail: prompt.content }));
+  function doInsert(content: string) {
+    // Passe par le store : le composer peut être monté après le changement de vue.
+    useAppStore.getState().queueComposerDraft(content);
     setNotice(t("prompts.inserted"));
     setView("chat");
     window.setTimeout(() => {
       document.getElementById("composer-input")?.focus();
     }, 80);
+  }
+
+  function openVariables(prompt: PromptItem, variables: ReturnType<typeof parsePromptVariables>) {
+    const saved = loadPromptVariableValues(prompt.id);
+    const initial: Record<string, string> = {};
+    for (const variable of variables) {
+      initial[variable.name] = saved[variable.name] ?? variable.defaultValue;
+    }
+    setVariableValues(initial);
+    setVariablePrompt(prompt);
+  }
+
+  function insert(prompt: PromptItem) {
+    const variables = parsePromptVariables(prompt.content);
+    if (variables.length === 0) {
+      doInsert(prompt.content);
+      return;
+    }
+    openVariables(prompt, variables);
+  }
+
+  function confirmVariables() {
+    if (!variablePrompt) return;
+    const rendered = renderPromptTemplate(variablePrompt.content, variableValues);
+    savePromptVariableValues(variablePrompt.id, variableValues);
+    setVariablePrompt(null);
+    doInsert(rendered);
   }
 
   function edit(prompt: PromptItem) {
@@ -340,6 +376,7 @@ export function PromptLibrary() {
                   onChange={(event) => updateField("content", event.target.value)}
                 />
               </label>
+              <p className="field-hint">{t("prompts.form.contentHint")}</p>
               <div className="profile-editor-grid">
                 <label className="field">
                   <span>{t("prompts.form.tags")}</span>
@@ -389,6 +426,80 @@ export function PromptLibrary() {
                 disabled={!editing.title.trim() || !editing.content.trim() || saving}
               >
                 {editing.id ? t("prompts.form.save") : t("prompts.form.create")}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {variablePrompt && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setVariablePrompt(null);
+          }}
+        >
+          <div
+            className="modal modal--prompt-editor"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="prompt-variables-title"
+            data-testid="prompt-variables-dialog"
+          >
+            <header className="modal-header">
+              <h2 id="prompt-variables-title">
+                {t("prompts.variables.title")} — {variablePrompt.title}
+              </h2>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setVariablePrompt(null)}
+                aria-label={t("common.close")}
+              >
+                <X size={17} strokeWidth={1.5} />
+              </button>
+            </header>
+            <div className="modal-body">
+              <p className="field-hint">{t("prompts.variables.hint")}</p>
+              {parsePromptVariables(variablePrompt.content).map((variable) => (
+                <label className="field" key={variable.name}>
+                  <span>{variable.name}</span>
+                  <input
+                    value={variableValues[variable.name] ?? ""}
+                    placeholder={
+                      variable.defaultValue
+                        ? t("prompts.variables.default", { value: variable.defaultValue })
+                        : variable.name
+                    }
+                    onChange={(event) =>
+                      setVariableValues((current) => ({
+                        ...current,
+                        [variable.name]: event.target.value,
+                      }))
+                    }
+                    data-testid={`prompt-variable-${variable.name}`}
+                  />
+                </label>
+              ))}
+              <div className="field">
+                <span>{t("prompts.variables.preview")}</span>
+                <pre className="prompt-variable-preview" data-testid="prompt-variable-preview">
+                  {renderPromptTemplate(variablePrompt.content, variableValues)}
+                </pre>
+              </div>
+            </div>
+            <footer className="modal-actions">
+              <button type="button" className="cta-button" onClick={() => setVariablePrompt(null)}>
+                {t("prompts.form.cancel")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={confirmVariables}
+                data-testid="prompt-variables-insert"
+              >
+                {t("prompts.variables.insert")}
               </button>
             </footer>
           </div>

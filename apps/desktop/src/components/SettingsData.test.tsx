@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import { SettingsData } from "./SettingsData";
 import { SettingsContext } from "./settings/context";
 import { useAppStore } from "../store/app";
@@ -117,7 +118,7 @@ describe("Réglages — Données", () => {
           {
             t: (key: string) => key,
             locale: "fr",
-            get: (_key: string, fallback?: unknown) => fallback ?? "",
+            get: (_key: string, fallback?: string) => fallback ?? "",
             update: vi.fn(async () => undefined),
           } as never
         }
@@ -225,7 +226,7 @@ describe("Réglages — Données", () => {
           {
             t: (key: string) => key,
             locale: "fr",
-            get: (_key: string, fallback?: unknown) => fallback ?? "",
+            get: (_key: string, fallback?: string) => fallback ?? "",
             update: vi.fn(async () => undefined),
           } as never
         }
@@ -261,5 +262,68 @@ describe("Réglages — Données", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("snapshot-glm-pre-migration-v45-1.db")).toBeNull(),
     );
+  });
+  it("prévisualise un profil, choisit le mode remplacement et confirme l'import", async () => {
+    const notice = vi.fn();
+    const original = vi.mocked(invoke).getMockImplementation();
+    vi.mocked(open).mockResolvedValueOnce("/tmp/profil.glmprofile");
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "profile_preview") {
+        return {
+          file: "/tmp/profil.glmprofile",
+          version: 2,
+          appVersion: "2.43.0",
+          exportedAt: 1,
+          settings: 4,
+          bots: 1,
+          prompts: 2,
+          subagentTemplates: 1,
+          skills: 1,
+          missionTemplates: 1,
+          automations: 2,
+        };
+      }
+      if (command === "profile_import") {
+        expect(args).toEqual({ path: "/tmp/profil.glmprofile", mode: "replace" });
+        return {
+          settings: 4,
+          bots: 1,
+          prompts: 2,
+          subagentTemplates: 1,
+          skills: 1,
+          missionTemplates: 1,
+          automations: 2,
+        };
+      }
+      return original ? original(command, args as never) : undefined;
+    });
+    render(
+      <SettingsContext.Provider
+        value={
+          {
+            t: (key: string, vars?: Record<string, string | number>) =>
+              vars ? `${key} ${JSON.stringify(vars)}` : key,
+            locale: "fr",
+            get: (_key: string, fallback?: string) => fallback ?? "",
+            update: vi.fn(async () => undefined),
+          } as never
+        }
+      >
+        <SettingsData onNotice={notice} />
+      </SettingsContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Importer un profil" }));
+    expect(await screen.findByTestId("profile-preview")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Remplacer" }));
+    fireEvent.click(screen.getByTestId("profile-import-confirm"));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(dialog.querySelector(".cta-danger") as HTMLElement);
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("profile_import", {
+        path: "/tmp/profil.glmprofile",
+        mode: "replace",
+      }),
+    );
+    await waitFor(() => expect(notice).toHaveBeenCalled());
   });
 });

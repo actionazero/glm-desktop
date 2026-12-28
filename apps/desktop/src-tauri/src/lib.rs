@@ -54,6 +54,7 @@ mod compare;
 mod computer;
 mod connections;
 mod conversation;
+mod conversation_archive;
 mod cron;
 mod documents;
 mod fleet;
@@ -72,6 +73,7 @@ mod planner_capability;
 mod profile;
 mod project_instructions;
 mod resilience;
+mod rss;
 mod secrets;
 mod server;
 mod skills;
@@ -214,9 +216,10 @@ use commands_skills::{
 };
 use commands_studio::{
     studio_apply_hunk, studio_git_available, studio_git_blame, studio_git_branches,
-    studio_git_diff, studio_git_log, studio_git_stash_list, studio_git_stash_pop,
-    studio_git_stash_push, studio_git_status, studio_list_dir, studio_read_file,
-    studio_replace_content, studio_save_file, studio_search_content, studio_search_files,
+    studio_git_commit, studio_git_diff, studio_git_log, studio_git_stage, studio_git_stash_list,
+    studio_git_stash_pop, studio_git_stash_push, studio_git_status, studio_git_unstage,
+    studio_list_dir, studio_read_file, studio_replace_content, studio_save_file,
+    studio_search_content, studio_search_files,
 };
 use commands_subagents::{
     subagent_cancel, subagent_max_parallel_get, subagent_max_parallel_set, subagent_resume,
@@ -232,7 +235,8 @@ use commands_voice::{
     voice_speak_push, voice_speak_stop, voice_speak_text, voice_status,
 };
 use commands_web::{web_fetch, web_search};
-use profile::{profile_export, profile_import};
+use conversation_archive::{conversation_archive_import, conversation_archive_preview};
+use profile::{profile_export, profile_import, profile_preview};
 use state::AppState;
 use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
 use vault::{
@@ -441,6 +445,8 @@ pub fn run() {
             edit_message,
             ollama_models,
             export_session,
+            conversation_archive_preview,
+            conversation_archive_import,
             list_bots,
             create_bot,
             update_bot,
@@ -536,6 +542,7 @@ pub fn run() {
             plugin_update,
             plugin_remove,
             profile_export,
+            profile_preview,
             profile_import,
             list_agent_runs,
             list_fleet_tasks,
@@ -790,7 +797,10 @@ pub fn run() {
             studio_git_stash_list,
             studio_git_stash_push,
             studio_git_stash_pop,
-            studio_git_diff
+            studio_git_diff,
+            studio_git_stage,
+            studio_git_unstage,
+            studio_git_commit
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

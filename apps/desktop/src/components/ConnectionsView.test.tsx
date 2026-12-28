@@ -263,4 +263,39 @@ describe("ConnectionsView", () => {
       restore();
     }
   });
+  it("configure et teste un connecteur RSS / Atom sans secret", async () => {
+    catalogue = [
+      connection({
+        id: "rss",
+        label: "RSS / Atom",
+        icon: "rss",
+        category: "productivity",
+        auth: "none",
+        capabilities: ["read_feed"],
+        defaultBaseUrl: null,
+        status: "needs-auth",
+        hasSecret: false,
+        config: { baseUrl: "", clientId: "", username: "", extra: { intervalMinutes: "60" } },
+      }),
+    ];
+    const original = vi.mocked(invoke).getMockImplementation();
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "connection_test") {
+        catalogue = [{ ...catalogue[0], status: "connected", identity: "Veille GLM" }];
+        return catalogue[0];
+      }
+      return original ? original(command, args as never) : undefined;
+    });
+    render(<ConnectionsView />);
+    await waitFor(() => expect(screen.getByText("RSS / Atom")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Connecter" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Accès public/)).toBeTruthy();
+    expect(within(dialog).queryByPlaceholderText("Collez le jeton du bot / PAT")).toBeNull();
+    fireEvent.change(within(dialog).getByRole("spinbutton"), { target: { value: "30" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tester" }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("connection_test", { id: "rss" }),
+    );
+  });
 });

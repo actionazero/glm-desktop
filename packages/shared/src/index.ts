@@ -552,7 +552,7 @@ export interface FleetTask {
 
 export type ConnectionCategory = "messaging" | "email-calendar" | "productivity";
 
-export type ConnectionAuth = "oauth2" | "token" | "password" | "gateway";
+export type ConnectionAuth = "oauth2" | "token" | "password" | "gateway" | "none";
 export type ConnectionStatus = "connected" | "needs-auth" | "error" | "disabled";
 
 export interface ConnectorConfigView {
@@ -1433,6 +1433,16 @@ export interface GitLogView {
   commits: GitCommit[];
 }
 
+/** Résultat d'un commit supervisé (jamais poussé automatiquement). */
+export interface GitCommitResult {
+  hash: string;
+  short: string;
+  subject: string;
+  branch: string;
+  amended: boolean;
+  files: string[];
+}
+
 export interface GitBranch {
   name: string;
   current: boolean;
@@ -2148,4 +2158,57 @@ export interface PaletteResponse {
   groups: PaletteGroup[];
   total: number;
   tookMs: number;
+}
+
+// ---- Archive complète de conversation (2.43.0) ---------------------------
+
+export interface ArchivePreview {
+  file: string;
+  format: string;
+  title: string;
+  sourceId: string;
+  messageCount: number;
+  attachmentCount: number;
+  toolCallCount: number;
+  duplicate: boolean;
+  createdAt: number;
+  updatedAt: number;
+  excerpt: string;
+}
+
+export interface ArchiveImportResult {
+  imported: boolean;
+  skipped: boolean;
+  sessionId: string | null;
+  messages: number;
+  attachments: number;
+  toolCalls: number;
+}
+
+// ---- Profil portable étendu (2.43.0) --------------------------------------
+
+export type ProfileImportMode = "merge" | "replace";
+
+export interface ProfilePreview {
+  file: string;
+  version: number;
+  appVersion: string;
+  exportedAt: number;
+  settings: number;
+  bots: number;
+  prompts: number;
+  subagentTemplates: number;
+  skills: number;
+  missionTemplates: number;
+  automations: number;
+}
+
+export interface ProfileImportResult {
+  settings: number;
+  bots: number;
+  prompts: number;
+  subagentTemplates: number;
+  skills: number;
+  missionTemplates: number;
+  automations: number;
 }

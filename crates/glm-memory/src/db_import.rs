@@ -175,3 +175,169 @@ impl Db {
 
     // ---- Sessions -------------------------------------------------------
 }
+
+// ---- Archives complètes (.zip) -----------------------------------------
+
+impl Db {
+    /// Indique si une archive de conversation a déjà été importée.
+    pub fn archive_exists(&self, source_id: &str, fingerprint: &str) -> Result<bool, MemoryError> {
+        let connection = self.lock()?;
+        let count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM imported_conversations
+             WHERE source = 'glm-archive' AND (source_id = ?1 OR fingerprint = ?2)",
+            params![source_id, fingerprint],
+            |row| row.get(0),
+        )?;
+        Ok(count > 0)
+    }
+
+    /// Restaure une conversation complète (messages, raisonnement, appels
+    /// d'outils) après détection de doublon. Renvoie l'identifiant de la
+    /// nouvelle session, ou `None` si l'archive est un doublon ignoré.
+    pub fn import_archive(
+        &self,
+        input: &ArchiveConversationInput,
+        allow_duplicate: bool,
+    ) -> Result<Option<String>, MemoryError> {
+        let mut connection = self.lock()?;
+        let duplicate = connection.query_row(
+            "SELECT COUNT(*) FROM imported_conversations
+             WHERE source = 'glm-archive' AND (source_id = ?1 OR fingerprint = ?2)",
+            params![input.source_id, input.fingerprint],
+            |row| row.get::<_, i64>(0),
+        )? > 0;
+        if duplicate && !allow_duplicate {
+            return Ok(None);
+        }
+        let now = now_ms();
+        let title = {
+            let trimmed = input.title.trim();
+            if trimmed.is_empty() {
+                "Conversation GLM"
+            } else {
+                trimmed
+            }
+        };
+        let created_at = if input.created_at > 0 {
+            input.created_at
+        } else {
+            now
+        };
+        let updated_at = input.updated_at.max(created_at);
+        let session_id = uuid::Uuid::new_v4().to_string();
+        let source_id = if duplicate {
+            format!("{}#{}", input.source_id, &session_id[..8])
+        } else {
+            input.source_id.clone()
+        };
+        let bot_id = input
+            .bot_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(glm_core::DEFAULT_BOT_ID);
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO sessions (id, title, model, bot_id, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                session_id,
+                title,
+                input.model,
+                bot_id,
+                created_at,
+                updated_at
+            ],
+        )?;
+        let mut messages: Vec<ArchiveMessageInput> = input.messages.clone();
+        messages.sort_by_key(|message| message.seq);
+        for (index, message) in messages.iter().enumerate() {
+            let role = match message.role.trim() {
+                "user" => "user",
+                "system" => "system",
+                _ => "assistant",
+            };
+            let message_id = uuid::Uuid::new_v4().to_string();
+            let seq = if message.seq > 0 {
+                message.seq
+            } else {
+                index as i64 + 1
+            };
+            let created = if message.created_at > 0 {
+                message.created_at
+            } else {
+                created_at + index as i64
+            };
+            let skills_json = if message.skills.is_empty() {
+                None
+            } else {
+                Some(
+                    serde_json::to_string(&message.skills)
+                        .map_err(|error| MemoryError::Invalid(error.to_string()))?,
+                )
+            };
+            transaction.execute(
+                "INSERT INTO messages
+                    (id, session_id, role, content, reasoning, model, tokens_in, tokens_out,
+                     provider_id, cost_usd, created_at, seq, skills)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    message_id,
+                    session_id,
+                    role,
+                    message.content,
+                    message.reasoning,
+                    message.model,
+                    message.tokens_in.map(i64::from),
+                    message.tokens_out.map(i64::from),
+                    message.provider_id,
+                    message.cost_usd,
+                    created,
+                    seq,
+                    skills_json
+                ],
+            )?;
+            for call in &message.tool_calls {
+                transaction.execute(
+                    "INSERT INTO tool_calls
+                        (id, message_id, name, arguments, result, status, duration_ms,
+                         auto_approved, security, error_class, injection_severity,
+                         injection_excerpt, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    params![
+                        uuid::Uuid::new_v4().to_string(),
+                        message_id,
+                        call.name.chars().take(160).collect::<String>(),
+                        call.arguments,
+                        call.result,
+                        call.status,
+                        call.duration_ms.map(|value| value as i64),
+                        call.auto_approved as i64,
+                        call.security,
+                        call.error_class,
+                        call.injection_severity
+                            .map(|value| i64::from(value.min(100))),
+                        call.injection_excerpt,
+                        call.created_at.unwrap_or(created)
+                    ],
+                )?;
+            }
+        }
+        transaction.execute(
+            "INSERT INTO imported_conversations
+                (id, source, source_id, session_id, title, message_count, fingerprint, imported_at)
+             VALUES (?1, 'glm-archive', ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                source_id,
+                session_id,
+                title,
+                input.messages.len() as i64,
+                input.fingerprint,
+                now
+            ],
+        )?;
+        transaction.commit()?;
+        Ok(Some(session_id))
+    }
+}

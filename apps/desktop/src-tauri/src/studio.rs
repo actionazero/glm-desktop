@@ -933,6 +933,17 @@ pub struct GitLogView {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GitCommitResult {
+    pub hash: String,
+    pub short: String,
+    pub subject: String,
+    pub branch: String,
+    pub amended: bool,
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GitBranch {
     pub name: String,
     pub current: bool,
@@ -1548,6 +1559,160 @@ pub async fn diff_view(
     })
 }
 
+fn validate_git_paths(workspace: &Workspace, paths: &[String]) -> Result<Vec<String>, String> {
+    if paths.is_empty() {
+        return Err("Aucun fichier sélectionné.".into());
+    }
+    if paths.len() > 500 {
+        return Err("Trop de fichiers sélectionnés pour une seule opération Git.".into());
+    }
+    let mut cleaned = Vec::with_capacity(paths.len());
+    for raw in paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if is_sensitive_path(trimmed) {
+            return Err(format!(
+                "Fichier sensible refusé dans une opération Git : {trimmed}"
+            ));
+        }
+        let resolved = workspace.resolve(trimmed)?;
+        let relative = workspace.relative(&resolved);
+        if relative.is_empty() || relative == "." {
+            return Err("Chemin Git invalide.".into());
+        }
+        if !cleaned.contains(&relative) {
+            cleaned.push(relative);
+        }
+    }
+    if cleaned.is_empty() {
+        return Err("Aucun fichier sélectionné.".into());
+    }
+    Ok(cleaned)
+}
+
+/// Indexe ou désindexe des fichiers du dossier de travail (approbation requise).
+pub async fn stage_paths(
+    workspace: &Workspace,
+    paths: &[String],
+    stage: bool,
+    approved: bool,
+) -> Result<GitStatusView, String> {
+    if !approved {
+        return Err(if stage {
+            "Approbation explicite requise pour indexer des fichiers.".into()
+        } else {
+            "Approbation explicite requise pour désindexer des fichiers.".into()
+        });
+    }
+    if !is_repo_root(workspace).await {
+        return Err("Le dossier de travail n'est pas la racine d'un dépôt Git.".into());
+    }
+    let cleaned = validate_git_paths(workspace, paths)?;
+    if stage {
+        let mut args: Vec<&str> = vec!["add", "-A", "--"];
+        args.extend(cleaned.iter().map(String::as_str));
+        run_git(workspace.root(), &args).await?;
+    } else {
+        let mut args: Vec<&str> = vec!["restore", "--staged", "--"];
+        args.extend(cleaned.iter().map(String::as_str));
+        if let Err(error) = run_git(workspace.root(), &args).await {
+            // Dépôt sans HEAD : `git restore --staged` échoue, on retire de l'index.
+            if error.contains("HEAD") || error.contains("ambiguous argument") {
+                let mut fallback: Vec<&str> = vec!["rm", "--cached", "-q", "--"];
+                fallback.extend(cleaned.iter().map(String::as_str));
+                run_git(workspace.root(), &fallback).await?;
+            } else {
+                return Err(error);
+            }
+        }
+    }
+    status_view(workspace).await
+}
+
+async fn staged_files(workspace: &Workspace) -> Result<Vec<String>, String> {
+    let text = run_git(workspace.root(), &["diff", "--cached", "--name-only", "-z"]).await?;
+    Ok(text
+        .split('\0')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
+/// Crée un commit supervisé (jamais de push) : fichiers sensibles et conflits
+/// refusés, hooks Git exécutés normalement, erreurs remontées telles quelles.
+pub async fn commit(
+    workspace: &Workspace,
+    message: &str,
+    amend: bool,
+    approved: bool,
+) -> Result<GitCommitResult, String> {
+    if !approved {
+        return Err("Approbation explicite requise pour créer un commit.".into());
+    }
+    if !is_repo_root(workspace).await {
+        return Err("Le dossier de travail n'est pas la racine d'un dépôt Git.".into());
+    }
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("Le message de commit est obligatoire.".into());
+    }
+    if message.chars().count() > 5_000 {
+        return Err("Message de commit trop long (5 000 caractères maximum).".into());
+    }
+    let conflicts = run_git(
+        workspace.root(),
+        &["diff", "--name-only", "--diff-filter=U"],
+    )
+    .await?;
+    if !conflicts.trim().is_empty() {
+        return Err(format!(
+            "Conflits non résolus : {}",
+            conflicts.lines().take(8).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    let files = staged_files(workspace).await?;
+    for file in &files {
+        if is_sensitive_path(file) {
+            return Err(format!(
+                "Fichier sensible indexé refusé : {file}. Désindexez-le avant de committer."
+            ));
+        }
+    }
+    if files.is_empty() && !amend {
+        return Err("Aucune modification indexée : sélectionnez au moins un fichier.".into());
+    }
+    let mut args: Vec<&str> = vec!["commit"];
+    if amend {
+        args.push("--amend");
+    }
+    args.extend(["-m", message]);
+    run_git(workspace.root(), &args).await?;
+    let hash = run_git(workspace.root(), &["rev-parse", "HEAD"])
+        .await?
+        .trim()
+        .to_string();
+    let short = run_git(workspace.root(), &["rev-parse", "--short", "HEAD"])
+        .await?
+        .trim()
+        .to_string();
+    let subject = run_git(workspace.root(), &["log", "-1", "--pretty=%s"])
+        .await?
+        .trim()
+        .to_string();
+    let status = status_view(workspace).await?;
+    Ok(GitCommitResult {
+        hash,
+        short,
+        subject,
+        branch: status.branch,
+        amended: amend,
+        files,
+    })
+}
+
 fn normalize_lexically(path: &Path) -> Option<PathBuf> {
     let mut output = PathBuf::new();
     for component in path.components() {
@@ -2065,5 +2230,90 @@ let hello = 1;
         assert!(workspace
             .replace_content("bye", "x", &insensitive, &[".env".into()], true)
             .is_err());
+    }
+    #[tokio::test]
+    async fn git_stage_commit_amend_refuse_secrets_et_hooks() {
+        let Some((directory, workspace)) = temp_repo() else {
+            return;
+        };
+        std::fs::write(directory.path().join("a.txt"), "un\ndeux\ntrois\n").expect("write");
+        std::fs::write(directory.path().join("nouveau.txt"), "nouveau").expect("write");
+        assert!(stage_paths(&workspace, &["a.txt".into()], true, false)
+            .await
+            .is_err());
+        let status = stage_paths(
+            &workspace,
+            &["a.txt".into(), "nouveau.txt".into()],
+            true,
+            true,
+        )
+        .await
+        .expect("stage");
+        assert!(status
+            .files
+            .iter()
+            .any(|file| file.path == "a.txt" && file.staged));
+        assert!(status
+            .files
+            .iter()
+            .any(|file| file.path == "nouveau.txt" && file.staged));
+        // Un fichier sensible ne peut jamais être indexé ni committé.
+        std::fs::write(directory.path().join(".env"), "TOKEN=secret").expect("env");
+        assert!(stage_paths(&workspace, &[".env".into()], true, true)
+            .await
+            .is_err());
+        assert!(
+            stage_paths(&workspace, &["../evasion.txt".into()], true, true)
+                .await
+                .is_err()
+        );
+        // Désindexer puis réindexer.
+        let unstaged = stage_paths(&workspace, &["nouveau.txt".into()], false, true)
+            .await
+            .expect("unstage");
+        assert!(!unstaged
+            .files
+            .iter()
+            .any(|file| file.path == "nouveau.txt" && file.staged));
+        stage_paths(&workspace, &["nouveau.txt".into()], true, true)
+            .await
+            .expect("restage");
+        // Commit sans approbation refusé.
+        assert!(commit(&workspace, "Message", false, false).await.is_err());
+        assert!(commit(&workspace, "   ", false, true).await.is_err());
+        let result = commit(&workspace, "Ajout supervisé", false, true)
+            .await
+            .expect("commit");
+        assert_eq!(result.subject, "Ajout supervisé");
+        assert!(!result.amended);
+        assert!(result.files.contains(&"a.txt".to_string()));
+        assert_eq!(result.hash.len(), 40);
+        let clean = status_view(&workspace).await.expect("status");
+        assert!(clean.clean);
+        // Amend : remplace le dernier commit sans nouveau fichier indexé.
+        let amended = commit(&workspace, "Ajout supervisé (amendé)", true, true)
+            .await
+            .expect("amend");
+        assert!(amended.amended);
+        assert_eq!(amended.subject, "Ajout supervisé (amendé)");
+        assert_ne!(amended.hash, result.hash);
+        // Hook en échec : erreur Git remontée, pas de commit.
+        std::fs::write(directory.path().join("a.txt"), "encore\n").expect("write");
+        stage_paths(&workspace, &["a.txt".into()], true, true)
+            .await
+            .expect("stage hook");
+        let hook = directory.path().join(".git/hooks/pre-commit");
+        std::fs::write(&hook, "#!/bin/sh\necho 'hook refuse' >&2\nexit 1\n").expect("hook");
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let error = commit(&workspace, "Bloqué par hook", false, true)
+            .await
+            .expect_err("hook");
+        assert!(error.contains("hook refuse"), "erreur hook : {error}");
+        let status = status_view(&workspace).await.expect("status après hook");
+        assert!(status
+            .files
+            .iter()
+            .any(|file| file.path == "a.txt" && file.staged));
     }
 }

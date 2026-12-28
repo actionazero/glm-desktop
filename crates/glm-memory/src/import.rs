@@ -637,6 +637,92 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+// ---- Archives complètes de conversation (.zip) -------------------------
+
+/// Appel d'outil restauré depuis une archive complète.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveToolCallInput {
+    pub name: String,
+    #[serde(default)]
+    pub arguments: String,
+    #[serde(default)]
+    pub result: String,
+    #[serde(default = "default_tool_status")]
+    pub status: String,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub auto_approved: bool,
+    #[serde(default)]
+    pub security: Option<String>,
+    #[serde(default)]
+    pub error_class: Option<String>,
+    #[serde(default)]
+    pub injection_severity: Option<u8>,
+    #[serde(default)]
+    pub injection_excerpt: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<i64>,
+}
+
+fn default_tool_status() -> String {
+    "done".to_string()
+}
+
+/// Message complet restauré depuis une archive (raisonnement et outils inclus).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveMessageInput {
+    #[serde(default = "default_message_role")]
+    pub role: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub reasoning: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub tokens_in: Option<u32>,
+    #[serde(default)]
+    pub tokens_out: Option<u32>,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub cost_usd: Option<f64>,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub seq: i64,
+    #[serde(default)]
+    pub skills: Vec<crate::MessageSkill>,
+    #[serde(default)]
+    pub tool_calls: Vec<ArchiveToolCallInput>,
+}
+
+fn default_message_role() -> String {
+    "assistant".to_string()
+}
+
+/// Conversation complète prête à être restaurée depuis une archive `.zip`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveConversationInput {
+    #[serde(default)]
+    pub source_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default)]
+    pub messages: Vec<ArchiveMessageInput>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

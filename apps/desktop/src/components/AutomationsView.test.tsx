@@ -222,18 +222,16 @@ describe("AutomationsView", () => {
   });
 
   it("insère un prompt de la bibliothèque dans le composer", async () => {
-    const drafts: string[] = [];
-    const onDraft = (event: Event) => drafts.push((event as CustomEvent<string>).detail);
-    window.addEventListener("glm:composer-draft", onDraft);
+    useAppStore.setState({ pendingComposerDraft: null });
     render(<AutomationsView />);
     await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
     fireEvent.click(screen.getByRole("tab", { name: /Prompts/ }));
     await waitFor(() => expect(screen.getByText("Revue de PR")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Insérer" }));
-    await waitFor(() => expect(drafts.length).toBe(1));
-    expect(drafts[0]).toContain("Relis cette PR");
+    await waitFor(() =>
+      expect(useAppStore.getState().pendingComposerDraft).toContain("Relis cette PR"),
+    );
     expect(useAppStore.getState().view).toBe("chat");
-    window.removeEventListener("glm:composer-draft", onDraft);
   });
 
   it("crée un prompt depuis la bibliothèque", async () => {

@@ -28,7 +28,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations, import | M1–M14 |
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
-| `glm-connect` | Connecteurs applicatifs (15 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
+| `glm-connect` | Connecteurs applicatifs (16 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
 | `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts, plugins | M6 / M14 / T8 |
 | `glm-plugins` | Chargeur déclaratif de plugins de capacité (skills, MCP, bin, permissions) | T8 |
@@ -933,7 +933,7 @@ créer d’index : `sessions`, `messages_fts` + embeddings locaux
 (`search_messages_hybrid`), `document_chunks_fts` (documents), `bots`,
 `skills/`, `connections`, `automations`, `prompts` et une table statique de
 sections de réglages (fr/en), soit **9 groupes**. Chaque groupe est limité
-(8 éléments, 15 connecteurs), récent d’abord à vide ; les messages renvoient
+(8 éléments, 16 connecteurs), récent d’abord à vide ; les messages renvoient
 `sessionId` et `messageId`. Côté UI, `Palette.tsx` est un dialogue modal accessible
 (`combobox`/`listbox`, `aria-activedescendant`), navigable aux flèches,
 Entrée, Home/End, Échap et Tab, avec marge de 35 ms et budget mesuré
@@ -1072,9 +1072,12 @@ la flotte) sont désormais câblés côté UI.
 
 ## 2.27.0 — Profil portable et recherche sémantique de code
 
-- **Profil** : `profile.rs` exporte/importe un JSON `.glmprofile` (réglages
-  filtrés par préfixes et sans token/secret, bots non prédéfinis, prompts,
-  rôles de sous-agents non prédéfinis) via `profile_export`/`profile_import`.
+- **Profil** : `profile.rs` exporte/importe un JSON `.glmprofile` v2 (réglages
+  filtrés par préfixes et sans token/secret/clé API, bots non prédéfinis,
+  prompts, rôles de sous-agents non prédéfinis, compétences personnalisées,
+  modèles de missions et automatisations sans curseur ni secret) via
+  `profile_export`, `profile_preview` et `profile_import` (modes `merge` et
+  `replace` ; les secrets locaux et fournisseurs ne sont jamais modifiés).
 - **Code** : `format_semantic_symbols` + `Db::code_symbols_for_root` alimentent
   `code_search(relation="semantic")` avec `local_embedding`/`cosine_similarity`.
 
@@ -1175,6 +1178,37 @@ la flotte) sont désormais câblés côté UI.
 - Commandes Tauri `vault_*`, UI Réglages → Données (`vault-age`), API
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
+
+## 2.43.0 — Commit Git supervisé, prompts à variables, archive complète ZIP, connecteur RSS/Atom, profil étendu
+
+- Studio Git : `Workspace`/`studio::stage_paths` et `studio::commit` (indexation/désindexation
+  de fichiers validés, aperçu du diff indexé, `--amend`, refus des fichiers sensibles et des
+  conflits, hooks Git exécutés sans contournement, erreurs remontées, aucun push) ; commandes
+  `studio_git_stage`, `studio_git_unstage`, `studio_git_commit` ; panneau « Commit supervisé »
+  avec confirmation explicite (`approved: true`).
+- Prompts à variables : module `lib/promptVariables.ts` (`{{nom}}`, `{{nom|défaut}}`,
+  extraction, rendu, mémorisation `localStorage` par prompt) ; formulaire de remplissage à
+  l'insertion, aperçu du prompt final et insertion via `queueComposerDraft` ; contenu brut
+  conservé pour la recherche, les tags, l'export/import JSON et la bibliothèque des
+  automatisations.
+- Archive complète de conversation : `conversation_archive.rs` exporte un ZIP avec
+  `transcript.md`, `manifest.json` structuré (métadonnées, messages, raisonnement, skills,
+  appels d'outils, pièces jointes et texte extrait) et fichiers joints ; `export_session`
+  accepte `zip` ; import `conversation_archive_preview`/`conversation_archive_import` avec
+  détection de doublons (`glm-archive`), option de copie forcée, restauration de la session,
+  des messages, du raisonnement, des appels d'outils et des pièces jointes dans
+  `data_dir/attachments/imported/` ; UI Réglages → Importer des conversations.
+- Connecteur RSS / Atom (16e connecteur) : `ConnectorId::Rss`, `AuthKind::None`,
+  `Capability::ReadFeed`, parsing `rss.rs` (RSS 2.0 et Atom, titres, liens, résumés, dates,
+  identifiants), intervalle par flux (`extra.intervalMinutes`, 5–1 440 min), test et ping
+  sans secret, synchronisation dédupliquée (`connection.rss.seen`, 500 clés), événements
+  `read_feed` exploitables par les déclencheurs connecteur des automatisations.
+- Profil `.glmprofile` v2 : `profile.rs` inclut compétences personnalisées, modèles de
+  missions et automatisations (configurations assainies des clés sensibles), aperçu détaillé
+  `profile_preview`, import `merge`/`replace` via `profile_import`, conservation des secrets
+  locaux ; UI Réglages → Données avec choix du mode et confirmation.
+- Qualité : tests Rust/Vitest/E2E 2.43, OpenAPI 2.43.0 (schéma 50), README FR/EN,
+  ARCHITECTURE, PROVIDERS, manuel/PDF et pages `.io` mis à jour ; release signée GPG + Minisign.
 
 ## 2.42.0 — Raccourcis personnalisables, centre de stockage, Studio recherche/remplacement, capture web, accueil Reprendre
 

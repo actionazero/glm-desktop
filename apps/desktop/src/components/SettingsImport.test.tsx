@@ -139,4 +139,57 @@ describe("Réglages — import de conversations", () => {
       expect.stringContaining("JSON invalide"),
     );
   });
+  it("prévisualise et importe une archive complète .zip avec gestion des doublons", async () => {
+    vi.mocked(open).mockResolvedValueOnce("/tmp/archive.zip");
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "conversation_archive_preview") {
+        return {
+          file: "/tmp/archive.zip",
+          format: "archive v1",
+          title: "Archive de test",
+          sourceId: "sess-1",
+          messageCount: 3,
+          attachmentCount: 2,
+          toolCallCount: 1,
+          duplicate: true,
+          createdAt: 1,
+          updatedAt: 2,
+          excerpt: "Bonjour",
+        };
+      }
+      if (command === "conversation_archive_import") {
+        expect(args).toEqual({ path: "/tmp/archive.zip", allowDuplicate: true });
+        return {
+          imported: true,
+          skipped: false,
+          sessionId: "new-session",
+          messages: 3,
+          attachments: 2,
+          toolCalls: 1,
+        };
+      }
+      return undefined;
+    });
+    const notice = vi.fn();
+    render(<SettingsImport onNotice={notice} />);
+    fireEvent.click(screen.getByRole("button", { name: /Choisir un fichier/ }));
+    expect(await screen.findByTestId("archive-preview")).toBeTruthy();
+    expect(screen.getByText("Archive de test")).toBeTruthy();
+    expect(screen.getByTestId("archive-allow-duplicate")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("archive-allow-duplicate"));
+    fireEvent.click(screen.getByRole("button", { name: "Importer" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Importer" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("conversation_archive_import", {
+        path: "/tmp/archive.zip",
+        allowDuplicate: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(notice).toHaveBeenCalledWith(
+        "Archive importée : 3 message(s), 2 pièce(s) jointe(s), 1 appel(s) d’outil(s).",
+      ),
+    );
+  });
 });

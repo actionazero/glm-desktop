@@ -1876,7 +1876,7 @@ export const en: Record<MessageKey, string> = {
   "connections.filter.all": "All",
   "connections.category.messaging": "Messaging",
   "connections.category.email-calendar": "Email & Calendar",
-  "connections.category.productivity": "Productivity & Forge",
+  "connections.category.productivity": "Productivity & Watch",
   "connections.tabConnectors": "Connectors",
   "connections.retry": "Retry",
   "connections.retryAt": "Next attempt: {time}",
@@ -2799,14 +2799,15 @@ export const en: Record<MessageKey, string> = {
     "Export a complete bundle (.glmbackup) encrypted with age (passphrase) or restore a backup with integrity checks, counts and conflicts. Secrets are excluded by default.",
   "data.profile.title": "Portable .glmprofile",
   "data.profile.hint":
-    "Exports or imports non-sensitive settings, custom bots, prompts and subagent roles — without secrets or conversations.",
+    "Exports or imports non-sensitive settings, custom bots, prompts, subagent templates, custom skills, mission templates and automations — without secrets or conversations.",
   "data.profile.export": "Export profile",
   "data.profile.exportHint": "JSON .glmprofile file to move to another machine.",
   "data.profile.import": "Import profile",
-  "data.profile.importHint": "Merges profile items into the current configuration.",
+  "data.profile.importHint":
+    "Previews the content then chooses between merge and replace, without ever touching local secrets.",
   "data.profile.exported": "Profile exported: {path}",
   "data.profile.imported":
-    "Profile imported: {settings} setting(s), {bots} bot(s), {prompts} prompt(s), {templates} role(s).",
+    "Profile imported: {settings} setting(s), {bots} bot(s), {prompts} prompt(s), {templates} role(s), {skills} skill(s), {missions} mission template(s), {automations} automation(s).",
   "data.compact.backup": "Pre-compaction backup: {path} ({size})",
   "data.compact.duration": "Duration: {duration}",
   "data.compact.wal": "WAL: {before} → {after}",
@@ -3065,4 +3066,72 @@ export const en: Record<MessageKey, string> = {
     "Items missing from the bundle will be added to the current database without overwriting existing ones.",
   "data.restore.confirmMessage.duplicate":
     "Bundle conversations, bots, prompts and automations will be imported with new identifiers.",
+  "export.zip": "Export complete archive (.zip)",
+  "studio.git.commitTitle": "Supervised commit",
+  "studio.git.commitHint":
+    "Stage the files to include, review the preview then confirm. No automatic push; Git hooks run normally.",
+  "studio.git.stagedFiles": "Staged files",
+  "studio.git.noStaged": "No staged files.",
+  "studio.git.commitMessage": "Commit message",
+  "studio.git.commitPlaceholder": "Describe the change…",
+  "studio.git.amend": "Amend the last commit",
+  "studio.git.amendHint":
+    "The last commit will be rewritten (message and staged content). No automatic push.",
+  "studio.git.preview": "Preview staged diff",
+  "studio.git.hidePreview": "Hide preview",
+  "studio.git.commit": "Create commit",
+  "studio.git.commitDone": "Commit {short} created: {subject}",
+  "studio.git.stage": "Stage",
+  "studio.git.unstage": "Unstage",
+  "studio.confirm.commit.title": "Create this commit?",
+  "studio.confirm.commit.message":
+    'Branch {branch} · {count} staged file(s).\nMessage: "{message}".\nGit hooks will run; no push will be performed.',
+  "prompts.form.contentHint": "Available variables: {{name}} or {{name|default value}}.",
+  "prompts.variables.title": "Prompt variables",
+  "prompts.variables.hint": "Fill in values; the default applies when a field is left empty.",
+  "prompts.variables.default": "Default: {value}",
+  "prompts.variables.preview": "Final prompt preview",
+  "prompts.variables.insert": "Insert prompt",
+  "settings.import.archive.title": "Complete conversation archive",
+  "settings.import.archive.summary":
+    "{messages} message(s), {attachments} attachment(s), {tools} tool call(s) · {format}",
+  "settings.import.archive.allowDuplicate": "Import anyway (create a copy)",
+  "settings.import.archive.actionHint":
+    "Restores the conversation, reasoning, tool calls and attachments into a new session.",
+  "settings.import.archive.duplicateHint":
+    'This archive has already been imported: tick "Import anyway" to create a copy, otherwise it will be skipped.',
+  "settings.import.archive.done":
+    "Archive imported: {messages} message(s), {attachments} attachment(s), {tools} tool call(s).",
+  "settings.import.archive.skipped": "Archive already imported: duplicate skipped.",
+  "settings.import.archive.confirmTitle": "Import this complete archive?",
+  "settings.import.archive.confirmMessage":
+    'Conversation "{title}" ({messages} message(s), {attachments} attachment(s)) will be restored into a new session with its attachments.',
+  "connections.auth.none": "Public access (no secret)",
+  "connections.rss.label": "RSS / Atom",
+  "connections.rss.description":
+    "Watches an RSS or Atom feed, deduplicates entries and publishes each new item to the feed and automations.",
+  "connections.rss.steps":
+    "Enter the RSS/Atom feed URL, choose the check interval then click Test.",
+  "connections.rss.interval": "Feed interval (minutes)",
+  "connections.rss.intervalHint": "Between 5 and 1,440 minutes.",
+  "connections.rss.urlHint": "Full feed URL, e.g. https://site.example/feed.xml",
+  "data.profile.previewTitle": "Profile preview",
+  "data.profile.previewMeta": "Profile v{version} · GLM Desktop {appVersion}",
+  "data.profile.counts":
+    "{settings} setting(s), {bots} bot(s), {prompts} prompt(s), {templates} role(s), {skills} skill(s), {missions} mission template(s), {automations} automation(s).",
+  "data.profile.mode": "Import mode",
+  "data.profile.mode.merge": "Merge",
+  "data.profile.mode.mergeHint":
+    "Updates items with the same identifier and adds new ones; local secrets are preserved.",
+  "data.profile.mode.replace": "Replace",
+  "data.profile.mode.replaceHint":
+    "Replaces custom bots, prompts, roles, skills, mission templates and automations with those from the profile; local secrets and providers are preserved.",
+  "data.profile.confirmMergeTitle": "Import profile?",
+  "data.profile.confirmMergeMessage":
+    "Profile items will be merged into the current configuration; local secrets are preserved.",
+  "data.profile.confirmReplaceTitle": "Replace profile items?",
+  "data.profile.confirmReplaceMessage":
+    "Current custom bots, prompts, roles, skills, mission templates and automations will be replaced by those from the profile. Local secrets are preserved.",
+  "data.profile.importAction": "Import",
+  "data.profile.cancel": "Cancel",
 };

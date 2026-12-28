@@ -104,7 +104,7 @@ interface ChatState {
   resume: () => Promise<void>;
   rollbackCheckpoint: () => Promise<void>;
   loadCheckpoint: (sessionId: string) => Promise<void>;
-  exportSession: (format: "md" | "html") => Promise<string | null>;
+  exportSession: (format: "md" | "html" | "zip") => Promise<string | null>;
 
   setModel: (
     name: string,
@@ -1099,7 +1099,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         defaultPath: `${slug || "conversation"}-${stamp}.${format}`,
         filters: [
           {
-            name: format === "md" ? "Markdown" : "HTML",
+            name: format === "md" ? "Markdown" : format === "html" ? "HTML" : "Archive ZIP",
             extensions: [format],
           },
         ],

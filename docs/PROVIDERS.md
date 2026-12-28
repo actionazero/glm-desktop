@@ -80,12 +80,12 @@ registre backend ; la boucle est bornée à 8 itérations et chaque appel
 destructif exige une approbation UI. Le coût et les tokens de tous les tours
 sont cumulés sur le message assistant.
 
-## Connecteurs (15 services)
+## Connecteurs (16 services)
 
 Les connecteurs sont documentés par le crate `glm-connect` et exposés dans
-Réglages → Connexions. Quinze services sont disponibles : Telegram, WhatsApp,
+Réglages → Connexions. Seize services sont disponibles : Telegram, WhatsApp,
 Discord, Matrix, Gmail, Google Calendar, IMAP/SMTP, Outlook/M365, Notion,
-GitHub, Slack, Forgejo, GitLab, Linear et Nextcloud (Obsidian retiré en 2.7.2).
+GitHub, Slack, Forgejo, GitLab, Linear, Nextcloud et RSS/Atom (Obsidian retiré en 2.7.2).
 
 | Service | Catégorie | Authentification | Capacités |
 |---|---|---|---|
@@ -104,6 +104,7 @@ GitHub, Slack, Forgejo, GitLab, Linear et Nextcloud (Obsidian retiré en 2.7.2).
 | GitLab | Productivité | Jeton personnel | lister les projets, lire/créer une issue |
 | Linear | Productivité | Clé API personnelle | lire/créer une issue (GraphQL) |
 | Nextcloud | Productivité | Identifiant + mot de passe d'application | lister/lire/créer des notes |
+| RSS / Atom | Productivité & veille | Accès public (URL de flux, sans secret) | lire le flux (titre, lien, résumé, date), déduplication, événements pour automatisations |
 
 - **Secrets** : jeton/mot de passe et client secret OAuth uniquement dans le
   Secret Service (`service=glm-desktop`, `account=connection/<service>`), jamais
@@ -130,7 +131,9 @@ GitHub, Slack, Forgejo, GitLab, Linear et Nextcloud (Obsidian retiré en 2.7.2).
   développeur OAuth ; Telegram (réel) et GitHub (PAT réel) ont été validés
   contre les services en ligne. Les nouveaux connecteurs Forgejo, GitLab,
   Linear et Nextcloud sont couverts par les tests de registre/exécution mais
-  n'ont pas encore été testés contre de vrais comptes.
+  n'ont pas encore été testés contre de vrais comptes ; RSS / Atom est validé
+  par des tests de parsing RSS 2.0/Atom et un serveur HTTP local (test, sync,
+  déduplication, événements).
 
 ## Limites connues
 

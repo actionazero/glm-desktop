@@ -21,7 +21,8 @@ pub use costs::{
     ProviderBudgetStatus, SubagentUsage, COST_WINDOW_DAYS,
 };
 pub use import::{
-    detect_format, parse_export, parse_iso8601_ms, ImportError, ImportFormat, ImportPreview,
+    detect_format, fingerprint, parse_export, parse_iso8601_ms, ArchiveConversationInput,
+    ArchiveMessageInput, ArchiveToolCallInput, ImportError, ImportFormat, ImportPreview,
     ImportReport, ImportedConversation, ImportedMessage,
 };
 pub use rag::{

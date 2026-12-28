@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   GitBlameView,
   GitBranchesView,
+  GitCommitResult,
   GitLogView,
   GitStashView,
   GitStatusView,
@@ -114,6 +115,10 @@ interface StudioState {
   applyHunk: (payload: HunkPayload) => Promise<boolean>;
   stashPush: (message: string) => Promise<boolean>;
   stashPop: (index: number) => Promise<boolean>;
+  stagePaths: (paths: string[]) => Promise<boolean>;
+  unstagePaths: (paths: string[]) => Promise<boolean>;
+  previewStagedDiff: () => Promise<string>;
+  commit: (message: string, amend: boolean) => Promise<GitCommitResult | null>;
   dismissError: () => void;
 }
 
@@ -528,6 +533,73 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
     } catch (error) {
       set({ error: errorMessage(error) });
       return false;
+    }
+  },
+
+  stagePaths: async (paths) => {
+    if (!inTauri() || paths.length === 0) return false;
+    set({ error: null });
+    try {
+      const status = await invoke<GitStatusView>("studio_git_stage", {
+        paths,
+        approved: true,
+      });
+      set({ gitStatus: status });
+      return true;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return false;
+    }
+  },
+
+  unstagePaths: async (paths) => {
+    if (!inTauri() || paths.length === 0) return false;
+    set({ error: null });
+    try {
+      const status = await invoke<GitStatusView>("studio_git_unstage", {
+        paths,
+        approved: true,
+      });
+      set({ gitStatus: status });
+      return true;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return false;
+    }
+  },
+
+  previewStagedDiff: async () => {
+    if (!inTauri()) return "";
+    set({ error: null });
+    try {
+      const result = await invoke<{
+        isRepo: boolean;
+        staged: boolean;
+        path: string | null;
+        text: string;
+        files: string[];
+      }>("studio_git_diff", { staged: true, path: null });
+      return result.text;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return "";
+    }
+  },
+
+  commit: async (message, amend) => {
+    if (!inTauri()) return null;
+    set({ error: null });
+    try {
+      const result = await invoke<GitCommitResult>("studio_git_commit", {
+        message,
+        amend,
+        approved: true,
+      });
+      await get().refreshGit();
+      return result;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
     }
   },
 

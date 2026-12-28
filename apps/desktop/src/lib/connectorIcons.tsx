@@ -10,6 +10,7 @@ import {
   Mail,
   MailCheck,
   MessageCircle,
+  Rss,
   Send,
 } from "lucide-react";
 
@@ -45,6 +46,8 @@ export function ConnectorIcon({ id, size = 13 }: { id: string; size?: number }):
       return <FileText size={size} strokeWidth={1.7} />;
     case "nextcloud":
       return <FileText size={size} strokeWidth={1.7} />;
+    case "rss":
+      return <Rss size={size} strokeWidth={1.7} />;
     default:
       return <Send size={size} strokeWidth={1.7} />;
   }

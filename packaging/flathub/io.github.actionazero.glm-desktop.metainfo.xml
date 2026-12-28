@@ -85,6 +85,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.43.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Supervised Git commit in Studio: stage/unstage, staged diff preview, amend, sensitive files refused and Git hooks executed (no automatic push)</li>
+          <li>Prompt variables with defaults, fill-in form at insertion, live preview and last values remembered per prompt</li>
+          <li>Complete conversation ZIP archive export and duplicate-aware reimport with reasoning, tool calls and attachments</li>
+          <li>RSS/Atom connector (16 connectors) with feed URL, interval, test, deduplication and automation events</li>
+          <li>Extended portable .glmprofile with custom skills, mission templates and automations, preview and merge/replace preserving local secrets</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.42.0" date="2026-12-28">
       <description>
         <ul>

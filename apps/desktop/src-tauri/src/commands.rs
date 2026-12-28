@@ -1247,6 +1247,9 @@ pub fn export_session(
     let messages = state.db.list_messages(&session_id).map_err(failure)?;
     let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
 
+    if format == "zip" {
+        return crate::conversation_archive::export_archive(&state.db, &session_id, &path);
+    }
     let document = match format.as_str() {
         "md" => render_markdown(&session, &messages, &timestamp),
         "html" => render_html(&session, &messages, &timestamp),

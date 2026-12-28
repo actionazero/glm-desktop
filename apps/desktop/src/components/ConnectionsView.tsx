@@ -665,7 +665,7 @@ export function ConnectionsView() {
               ? t("connections.configure")
               : t("connections.connect")}
           </button>
-          {connection.hasSecret && (
+          {(connection.hasSecret || connection.auth === "none") && (
             <button
               type="button"
               className="cta-button"
@@ -1011,18 +1011,20 @@ export function ConnectionsView() {
                     }
                   />
                 </label>
-                <label className="field">
-                  <span>{t("connections.username")}</span>
-                  <input
-                    value={draft.username}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        username: event.target.value,
-                      }))
-                    }
-                  />
-                </label>
+                {selected.id !== "rss" && (
+                  <label className="field">
+                    <span>{t("connections.username")}</span>
+                    <input
+                      value={draft.username}
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          username: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                )}
               </div>
 
               {selected.id === "imap" && (
@@ -1049,6 +1051,33 @@ export function ConnectionsView() {
                       />
                     </label>
                   ))}
+                </div>
+              )}
+
+              {selected.id === "rss" && (
+                <div className="connection-grid-fields">
+                  <label className="field">
+                    <span>{t("connections.rss.interval")}</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={1440}
+                      value={draft.extra.intervalMinutes ?? "60"}
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          extra: {
+                            ...current.extra,
+                            intervalMinutes: event.target.value,
+                          },
+                        }))
+                      }
+                    />
+                    <span className="field-hint">{t("connections.rss.intervalHint")}</span>
+                  </label>
+                  <p className="field-hint connection-rss-url-hint">
+                    {t("connections.rss.urlHint")}
+                  </p>
                 </div>
               )}
 

@@ -37,7 +37,10 @@ pub async fn connection_set_enabled(
 ) -> Result<ConnectionView, String> {
     let connector = parse(&id)?;
     state.connections.set_enabled(connector, enabled)?;
-    if enabled && state.connections.get(connector)?.has_secret {
+    let view = state.connections.get(connector)?;
+    let should_test = view.has_secret
+        || (connector == ConnectorId::Rss && !view.config.base_url.trim().is_empty());
+    if enabled && should_test {
         // Activation = vérification live ; en cas d'échec la vue passe en Erreur.
         let _ = state.connections.test(connector).await;
     }
@@ -138,7 +141,14 @@ pub async fn connections_reevaluate(
     let mut connected = 0;
     for id in ConnectorId::ALL {
         let view = state.connections.get(id)?;
-        if !view.enabled || !view.has_secret || id == ConnectorId::Whatsapp {
+        if !view.enabled || id == ConnectorId::Whatsapp {
+            continue;
+        }
+        if id == ConnectorId::Rss {
+            if view.config.base_url.trim().is_empty() {
+                continue;
+            }
+        } else if !view.has_secret {
             continue;
         }
         match state.connections.test(id).await {

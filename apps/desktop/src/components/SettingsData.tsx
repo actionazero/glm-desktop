@@ -27,6 +27,9 @@ import type {
   SyncStatus,
   VaultInspectResult,
   VaultStatus,
+  ProfileImportMode,
+  ProfileImportResult,
+  ProfilePreview,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
@@ -133,6 +136,12 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
 
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [profilePreview, setProfilePreview] = useState<{
+    path: string;
+    preview: ProfilePreview;
+    mode: ProfileImportMode;
+  } | null>(null);
+  const [profileConfirmOpen, setProfileConfirmOpen] = useState(false);
   const [ageRecipient, setAgeRecipient] = useState<string | null>(null);
   const [ageSecret, setAgeSecret] = useState<string | null>(null);
   const [ageImport, setAgeImport] = useState("");
@@ -722,7 +731,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     }
   }
 
-  async function importProfile() {
+  async function chooseProfile() {
     setProfileBusy(true);
     setProfileError(null);
     try {
@@ -733,20 +742,38 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
       });
       const path = Array.isArray(selected) ? selected[0] : selected;
       if (!path) return;
-      const result = await invoke<{
-        settings: number;
-        bots: number;
-        prompts: number;
-        subagentTemplates: number;
-      }>("profile_import", { path });
+      const preview = await invoke<ProfilePreview>("profile_preview", { path });
+      setProfilePreview({ path, preview, mode: "merge" });
+    } catch (cause) {
+      setProfilePreview(null);
+      setProfileError(errorMessage(cause));
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function runProfileImport() {
+    if (!profilePreview) return;
+    setProfileConfirmOpen(false);
+    setProfileBusy(true);
+    setProfileError(null);
+    try {
+      const result = await invoke<ProfileImportResult>("profile_import", {
+        path: profilePreview.path,
+        mode: profilePreview.mode,
+      });
       onNotice(
         t("data.profile.imported", {
           settings: result.settings,
           bots: result.bots,
           prompts: result.prompts,
           templates: result.subagentTemplates,
+          skills: result.skills,
+          missions: result.missionTemplates,
+          automations: result.automations,
         }),
       );
+      setProfilePreview(null);
       await refreshDoctor();
     } catch (cause) {
       setProfileError(errorMessage(cause));
@@ -792,11 +819,74 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             type="button"
             className="cta-button"
             disabled={profileBusy}
-            onClick={() => void importProfile()}
+            onClick={() => void chooseProfile()}
           >
             {t("data.profile.import")}
           </button>
         </div>
+        {profilePreview && (
+          <div className="settings-subsection" data-testid="profile-preview">
+            <h4>{t("data.profile.previewTitle")}</h4>
+            <p className="settings-footnote">
+              {t("data.profile.previewMeta", {
+                version: profilePreview.preview.version,
+                appVersion: profilePreview.preview.appVersion,
+              })}
+            </p>
+            <p className="settings-footnote">
+              {t("data.profile.counts", {
+                settings: profilePreview.preview.settings,
+                bots: profilePreview.preview.bots,
+                prompts: profilePreview.preview.prompts,
+                templates: profilePreview.preview.subagentTemplates,
+                skills: profilePreview.preview.skills,
+                missions: profilePreview.preview.missionTemplates,
+                automations: profilePreview.preview.automations,
+              })}
+            </p>
+            <div
+              className="profile-editor-grid"
+              role="radiogroup"
+              aria-label={t("data.profile.mode")}
+            >
+              {(["merge", "replace"] as const).map((mode) => (
+                <label className="profile-tool profile-tool--switch" key={mode}>
+                  <input
+                    type="radio"
+                    name="profile-import-mode"
+                    checked={profilePreview.mode === mode}
+                    onChange={() =>
+                      setProfilePreview((current) => (current ? { ...current, mode } : current))
+                    }
+                  />
+                  <span>{t(`data.profile.mode.${mode}` as MessageKey)}</span>
+                </label>
+              ))}
+            </div>
+            <p className="settings-footnote">
+              {t(`data.profile.mode.${profilePreview.mode}Hint` as MessageKey)}
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="cta-button"
+                disabled={profileBusy}
+                onClick={() => setProfilePreview(null)}
+              >
+                {t("data.profile.cancel")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                disabled={profileBusy}
+                onClick={() => setProfileConfirmOpen(true)}
+                data-testid="profile-import-confirm"
+              >
+                {t("data.profile.importAction")}
+              </button>
+            </div>
+          </div>
+        )}
         {profileError && (
           <p className="settings-warning" role="alert">
             {profileError}
@@ -1939,6 +2029,22 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           if (pendingSnapshotDelete) void deleteSnapshot(pendingSnapshotDelete);
         }}
         onCancel={() => setPendingSnapshotDelete(null)}
+      />
+      <ConfirmDialog
+        open={profileConfirmOpen && profilePreview !== null}
+        title={t(
+          profilePreview?.mode === "replace"
+            ? "data.profile.confirmReplaceTitle"
+            : "data.profile.confirmMergeTitle",
+        )}
+        message={t(
+          profilePreview?.mode === "replace"
+            ? "data.profile.confirmReplaceMessage"
+            : "data.profile.confirmMergeMessage",
+        )}
+        confirmLabel={t("data.profile.importAction")}
+        onCancel={() => setProfileConfirmOpen(false)}
+        onConfirm={() => void runProfileImport()}
       />
     </>
   );

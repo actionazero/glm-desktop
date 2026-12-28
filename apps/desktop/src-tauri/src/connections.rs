@@ -229,6 +229,11 @@ pub fn status_for_record(record: &ConnectionRecord, has_secret: bool) -> (String
     }
 }
 
+/// Vrai si le connecteur exige un secret stocké au trousseau.
+pub fn requires_secret(id: ConnectorId) -> bool {
+    id != ConnectorId::Rss
+}
+
 pub fn capability_for_sync(id: ConnectorId) -> Option<Capability> {
     match id {
         ConnectorId::Whatsapp => None,
@@ -240,6 +245,7 @@ pub fn capability_for_sync(id: ConnectorId) -> Option<Capability> {
         ConnectorId::Forgejo | ConnectorId::Gitlab => Some(Capability::ListRepos),
         ConnectorId::Linear => Some(Capability::ReadIssues),
         ConnectorId::Nextcloud | ConnectorId::Notion => Some(Capability::SearchNotes),
+        ConnectorId::Rss => Some(Capability::ReadFeed),
         ConnectorId::Gmail
         | ConnectorId::GoogleCalendar
         | ConnectorId::Imap
@@ -335,6 +341,18 @@ impl ConnectionManager {
     }
 
     fn status(&self, id: ConnectorId, record: &ConnectionRecord) -> (String, Option<String>) {
+        if id == ConnectorId::Rss {
+            if !record.enabled || record.state == "disabled" {
+                return ("disabled".into(), None);
+            }
+            if record.state == "error" {
+                return ("error".into(), record.message.clone());
+            }
+            if record.state == "connected" {
+                return ("connected".into(), None);
+            }
+            return ("needs-auth".into(), None);
+        }
         if id == ConnectorId::Whatsapp {
             if let Ok(guard) = self.whatsapp.try_lock() {
                 if let Some(gateway) = guard.as_ref() {
@@ -646,8 +664,21 @@ impl ConnectionManager {
 
     fn http(&self, id: ConnectorId) -> Result<HttpConnection, String> {
         let record = self.record(id)?;
-        let token = self.token(id).ok_or("Authentification requise.")?;
+        let token = if requires_secret(id) {
+            self.token(id).ok_or("Authentification requise.")?
+        } else {
+            StoredToken::default()
+        };
         Ok(HttpConnection::new(id, &config(&record), token))
+    }
+
+    fn rss_interval_minutes(record: &ConnectionRecord) -> u64 {
+        config(record)
+            .extra
+            .get("intervalMinutes")
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(60)
+            .clamp(5, 1_440)
     }
 
     async fn ping_only(&self, id: ConnectorId) -> Result<Option<String>, String> {
@@ -662,6 +693,20 @@ impl ConnectionManager {
                 return Err("WhatsApp n'est pas appairé.".into());
             }
             return Ok(None);
+        }
+        if id == ConnectorId::Rss {
+            let record = self.record(id)?;
+            if config(&record).base_url.trim().is_empty() {
+                return Err("URL de flux RSS / Atom manquante.".into());
+            }
+            self.wait_rate(id).await;
+            let http = self.http(id)?;
+            let xml = http
+                .execute(Capability::ReadFeed, &serde_json::json!({}))
+                .await
+                .map_err(|error| error.to_string())?;
+            let feed = crate::rss::parse_feed(&xml)?;
+            return Ok(Some(feed.title));
         }
         let record = self.record(id)?;
         if id == ConnectorId::Imap {
@@ -704,7 +749,7 @@ impl ConnectionManager {
                 }
             }
         }
-        if !self.has_secret(id) {
+        if requires_secret(id) && !self.has_secret(id) {
             return Err("Authentification requise.".into());
         }
         match self.ping_only(id).await {
@@ -811,9 +856,15 @@ impl ConnectionManager {
         }
         let http = self.http(id)?;
         self.wait_rate(id).await;
-        http.execute(capability, args)
+        let result = http
+            .execute(capability, args)
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        if id == ConnectorId::Rss && capability == Capability::ReadFeed {
+            let feed = crate::rss::parse_feed(&result)?;
+            return serde_json::to_string_pretty(&feed).map_err(|error| error.to_string());
+        }
+        Ok(result)
     }
 
     pub async fn execute(
@@ -939,6 +990,67 @@ impl ConnectionManager {
         Ok((Capability::ReadMessages, count))
     }
 
+    async fn sync_rss(&self, record: &ConnectionRecord) -> Result<(Capability, u32), String> {
+        if config(record).base_url.trim().is_empty() {
+            return Err("URL de flux RSS / Atom manquante.".into());
+        }
+        let text = self
+            .execute_raw(
+                ConnectorId::Rss,
+                Capability::ReadFeed,
+                &serde_json::json!({}),
+            )
+            .await?;
+        let feed: crate::rss::ParsedFeed =
+            serde_json::from_str(&text).map_err(|error| error.to_string())?;
+        let existing_raw = self
+            .db
+            .get_setting("connection.rss.seen")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let mut seen: Vec<String> = serde_json::from_str(&existing_raw).unwrap_or_default();
+        let mut seen_set: std::collections::HashSet<String> = seen.iter().cloned().collect();
+        let mut count = 0u32;
+        let mut added: Vec<String> = Vec::new();
+        for entry in feed.entries.iter().take(20) {
+            if !seen_set.insert(entry.id.clone()) {
+                continue;
+            }
+            let context = serde_json::json!({
+                "feed": feed.title,
+                "id": entry.id,
+                "title": entry.title,
+                "link": entry.link,
+                "summary": entry.summary,
+                "published": entry.published,
+                "publishedAt": entry.published_at,
+            });
+            let body: String = context.to_string().chars().take(8_000).collect();
+            let title: String = format!("RSS — {}", entry.title).chars().take(300).collect();
+            self.db
+                .add_connection_event("rss", Capability::ReadFeed.as_str(), &title, &body)
+                .map_err(|error| error.to_string())?;
+            added.push(entry.id.clone());
+            count += 1;
+        }
+        if !added.is_empty() {
+            seen.extend(added);
+            if seen.len() > 500 {
+                let drop = seen.len() - 500;
+                seen.drain(0..drop);
+            }
+            let raw = serde_json::to_string(&seen).map_err(|error| error.to_string())?;
+            let _ = self.db.set_setting("connection.rss.seen", &raw);
+        }
+        if !feed.title.trim().is_empty() {
+            let _ = self
+                .db
+                .set_setting("connection.rss.identity", feed.title.trim());
+        }
+        Ok((Capability::ReadFeed, count))
+    }
+
     async fn sync_generic(
         &self,
         id: ConnectorId,
@@ -979,7 +1091,10 @@ impl ConnectionManager {
             if !record.enabled || id == ConnectorId::Whatsapp {
                 continue;
             }
-            if !self.has_secret(id) {
+            if id == ConnectorId::Rss && config(&record).base_url.trim().is_empty() {
+                continue;
+            }
+            if requires_secret(id) && !self.has_secret(id) {
                 if record.state != "needs-auth" {
                     let _ = self.db.set_connection_needs_auth(id.as_str());
                     let _ = app.emit(EVENT_UPDATE, ());
@@ -987,6 +1102,14 @@ impl ConnectionManager {
                 continue;
             }
             let now = glm_memory::now_ms();
+            if id == ConnectorId::Rss {
+                let interval = Self::rss_interval_minutes(&record) as i64 * 60_000;
+                if let Some(last) = record.last_sync {
+                    if now < last.saturating_add(interval) {
+                        continue;
+                    }
+                }
+            }
             if record.state == "error" {
                 let due = record.next_retry_at.map(|at| at <= now).unwrap_or(true);
                 if !due {
@@ -1015,6 +1138,8 @@ impl ConnectionManager {
             };
             let result = if id == ConnectorId::Telegram {
                 self.sync_telegram(&record).await
+            } else if id == ConnectorId::Rss {
+                self.sync_rss(&record).await
             } else {
                 self.sync_generic(id, capability).await
             };
@@ -1414,9 +1539,9 @@ mod tests {
     use crate::state::AppState;
 
     #[test]
-    fn exposes_fifteen_views() {
+    fn exposes_sixteen_views() {
         let views: Vec<_> = ConnectorId::ALL.into_iter().map(empty_view).collect();
-        assert_eq!(views.len(), 15);
+        assert_eq!(views.len(), 16);
         assert!(views.iter().all(|view| !view.capabilities.is_empty()));
         assert!(views.iter().all(|view| !view.send_allowed));
         assert_eq!(
@@ -1424,7 +1549,7 @@ mod tests {
                 .iter()
                 .filter(|view| view.status == "needs-auth")
                 .count(),
-            15
+            16
         );
     }
 
@@ -1435,6 +1560,7 @@ mod tests {
             Capability::ReadEvents,
             Capability::SearchNotes,
             Capability::ListRepos,
+            Capability::ReadFeed,
         ] {
             assert!(!capability.requires_approval());
         }
@@ -1446,7 +1572,7 @@ mod tests {
         let db = Db::open(directory.path().join("glm.db")).expect("db");
         let manager = ConnectionManager::new(Arc::new(db));
         let views = manager.list().expect("list");
-        assert_eq!(views.len(), 15);
+        assert_eq!(views.len(), 16);
         assert!(views
             .iter()
             .all(|view| view.status == "needs-auth" || view.status == "connected"));
@@ -2675,5 +2801,55 @@ mod tests {
             .filter(|id| id.category() == glm_connect::Category::Messaging)
             .collect();
         assert_eq!(messaging.len(), 4);
+    }
+    #[tokio::test]
+    async fn rss_feed_test_sync_dedup_and_events() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_server = calls.clone();
+        let server = TestServer::start(move |_, _| {
+            calls_server.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (
+                200,
+                r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Veille GLM</title>
+                <item><title>Premier article</title><link>https://example.org/1</link>
+                <description>Résumé un</description><pubDate>Mon, 28 Dec 2026 10:00:00 +0000</pubDate><guid>one</guid></item>
+                <item><title>Second article</title><link>https://example.org/2</link>
+                <description>Résumé deux</description><pubDate>Mon, 28 Dec 2026 11:00:00 +0000</pubDate><guid>two</guid></item>
+                </channel></rss>"#
+                    .into(),
+                vec![],
+            )
+        });
+        let (db, manager) = manager_with(&server, ConnectorId::Rss, "");
+        let view = manager.test(ConnectorId::Rss).await.expect("test rss");
+        assert_eq!(view.status, "connected");
+        assert_eq!(view.identity.as_deref(), Some("Veille GLM"));
+        let record = manager.record(ConnectorId::Rss).expect("record");
+        let (_, first) = manager.sync_rss(&record).await.expect("sync 1");
+        assert_eq!(first, 2);
+        let (_, second) = manager.sync_rss(&record).await.expect("sync 2");
+        assert_eq!(second, 0);
+        let events = db.connection_events(10).expect("events");
+        let rss_events: Vec<_> = events
+            .iter()
+            .filter(|event| event.connection_id == "rss")
+            .collect();
+        assert_eq!(rss_events.len(), 2);
+        assert!(rss_events.iter().all(|event| event.kind == "read_feed"));
+        assert!(rss_events
+            .iter()
+            .any(|event| event.title.contains("Premier article")
+                && event.body.contains("https://example.org/1")
+                && event.body.contains("publishedAt")));
+        assert!(manager
+            .execute(
+                ConnectorId::Rss,
+                Capability::ReadFeed,
+                &serde_json::json!({}),
+            )
+            .await
+            .expect("outil rss")
+            .contains("Premier article"));
+        assert!(calls.load(std::sync::atomic::Ordering::SeqCst) >= 3);
     }
 }

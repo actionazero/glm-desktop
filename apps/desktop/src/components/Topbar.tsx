@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  Archive,
   AudioLines,
   CircleDot,
   FileCode,
@@ -198,7 +199,7 @@ export function Topbar() {
     }
   }
 
-  async function handleExport(format: "md" | "html") {
+  async function handleExport(format: "md" | "html" | "zip") {
     setExportOpen(false);
     setMoreOpen(false);
     const path = await exportSession(format);
@@ -379,6 +380,15 @@ export function Topbar() {
                   >
                     <FileText size={15} strokeWidth={1.5} />
                     <span>{t("export.md")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-menu-item"
+                    onClick={() => void handleExport("zip")}
+                  >
+                    <Archive size={15} strokeWidth={1.5} />
+                    <span>{t("export.zip")}</span>
                   </button>
                   <button
                     type="button"
