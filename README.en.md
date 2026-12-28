@@ -8,7 +8,32 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.45.0 — Fast Core
+## What's new in 2.46.0 — Fast Core II
+
+- **Provider/key cache**: Secret Service is read once per provider; clients are reused until the provider,
+  key or a relevant setting changes (explicit invalidation on save/delete).
+- **Zero-copy history and tools**: `Arc<Vec<Message>>` / `Arc<Vec<ToolDefinition>>` shared across turns
+  and retry attempts by the chat loop, Task Engine and subagents; providers serialize the request
+  synchronously before spawning the network task.
+- **Cached static prompt and tool registry**: per-session prompt cache keyed by bot/settings/`AGENTS.md`
+  metadata; shared tool registry invalidated when skills, MCP servers or connectors change.
+- **Anthropic conversation cache and cache metrics**: ephemeral `cache_control` on the last two messages
+  (four breakpoints total with system and last tool); cached/cache-creation tokens read from Anthropic,
+  OpenAI-compatible and Gemini usage and included in `perf.lastTurn`.
+- **Non-blocking history summary**: deterministic compaction runs immediately (old tool outputs trimmed,
+  oldest exchanges dropped on user boundaries); an optional short background summary (`max_tokens` 320,
+  thinking off) runs only above 75% of the context budget, persisted for the next turn and fingerprinted
+  so unchanged history is never re-summarized.
+- **Grouped approvals and workspace scope**: one confirmation for all explicit tool calls in a batch;
+  “workspace edits for this session” auto-approves safe file writes inside the configured workspace
+  while shell, deletions, secrets, blacklisted and out-of-workspace paths still require confirmation.
+- **Segmented parallelism and read caches**: leading safe reads run in parallel again after a write;
+  `grep_search`, `list_directory`, `git_status` and `git_diff` are cached by arguments + root
+  mtime/HEAD and invalidated by mutating tools.
+- **Performance panel in Doctor**: preparation, keyring wait, approval wait, first token, LLM/tools time,
+  context tokens, cached/write tokens, LLM calls and iterations.
+
+### 2.45.0 — Fast Core
 
 - **Shared HTTP connection pool** across all providers (keep-alive, TCP_NODELAY, 5-minute idle pool).
 - **Stable cacheable system prefix**: dynamic memories/RAG/attachments/skills move into the last user
@@ -370,7 +395,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.45.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.46.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

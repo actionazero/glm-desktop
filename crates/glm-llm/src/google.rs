@@ -1,5 +1,6 @@
 //! Provider Google Gemini : `streamGenerateContent` (SSE) et listing des modèles.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use async_trait::async_trait;
@@ -113,20 +114,20 @@ impl Provider for GoogleProvider {
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
-        let (sender, receiver) = unbounded_channel();
-        let client = self.clone();
-        let model = model.to_string();
-        tokio::spawn(async move {
-            if let Err(error) = client
-                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
-                .await
-            {
-                let _ = sender.send(ChatEvent::Error {
-                    message: error.to_string(),
-                });
-            }
-        });
-        Ok(receiver)
+        let body = google_chat_body(&messages, &tools, &options);
+        self.spawn_stream(model.to_string(), body, cancel)
+    }
+
+    async fn chat_shared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let body = google_chat_body(&messages, &tools, &options);
+        self.spawn_stream(model.to_string(), body, cancel)
     }
 
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {
@@ -141,17 +142,34 @@ impl Provider for GoogleProvider {
 }
 
 impl GoogleProvider {
-    async fn stream_chat(
+    fn spawn_stream(
+        &self,
+        model: String,
+        body: Value,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let (sender, receiver) = unbounded_channel();
+        let client = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = client
+                .stream_chat_prepared(&model, body, &cancel, &sender)
+                .await
+            {
+                let _ = sender.send(ChatEvent::Error {
+                    message: error.to_string(),
+                });
+            }
+        });
+        Ok(receiver)
+    }
+
+    async fn stream_chat_prepared(
         &self,
         model: &str,
-        messages: &[Message],
-        tools: &[ToolDefinition],
-        options: &SamplingOptions,
+        body: Value,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let body = google_chat_body(messages, tools, options);
-
         let path = format!("/models/{model}:streamGenerateContent?alt=sse");
         let response = self
             .request(reqwest::Method::POST, &path)?
@@ -237,6 +255,12 @@ impl GoogleProvider {
                                 .get("candidatesTokenCount")
                                 .and_then(Value::as_u64)
                                 .unwrap_or(usage.eval_tokens as u64) as u32;
+                            if let Some(cached) = metadata
+                                .get("cachedContentTokenCount")
+                                .and_then(Value::as_u64)
+                            {
+                                usage.cached_tokens = cached as u32;
+                            }
                         }
                     }
                 }

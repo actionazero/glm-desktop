@@ -1,6 +1,7 @@
 //! Résilience d'exécution : classification d'erreurs et backoff exponentiel.
 
 use std::future::Future;
+use std::sync::Arc;
 use std::time::Duration;
 
 use glm_llm::provider::{ChatStream, Provider};
@@ -243,12 +244,13 @@ where
     }
 }
 
-/// Appel provider avec retry backoff (réseau/429/timeout/5xx uniquement).
-pub async fn retry_llm_chat(
+/// Variante zéro-copie : chaque tentative ne clone que les `Arc`, jamais
+/// l'historique de conversation ni les définitions d'outils.
+pub async fn retry_llm_chat_shared(
     provider: &dyn Provider,
     model: &str,
-    messages: Vec<Message>,
-    tools: Vec<ToolDefinition>,
+    messages: Arc<Vec<Message>>,
+    tools: Arc<Vec<ToolDefinition>>,
     sampling: SamplingOptions,
     cancel: CancellationToken,
     clock: &dyn RetryClock,
@@ -264,7 +266,7 @@ pub async fn retry_llm_chat(
             });
         }
         let result = provider
-            .chat_with_options(
+            .chat_shared(
                 model,
                 messages.clone(),
                 tools.clone(),

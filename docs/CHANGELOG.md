@@ -2,6 +2,59 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.46.0] — 2026-12-28
+
+### Modifié
+- **Fast Core II — providers et zéro-copie** : cache des providers construits dans
+  `AppState` (clé API lue dans le Secret Service une seule fois, empreinte de configuration
+  et invalidation à l'enregistrement/suppression) ; `Provider::chat_shared` avec
+  `Arc<Vec<Message>>` / `Arc<Vec<ToolDefinition>>`, sérialisation synchrone avant la tâche
+  réseau chez OpenAI-compatible, Anthropic, Google et Ollama ; `retry_llm_chat_shared` sans
+  copie de l'historique ; chat, Task Engine et sous-agents mutent la conversation en place
+  via `Arc::make_mut` et partagent les définitions d'outils.
+- **Caches prompt et outils** : `static_system_prompt_cached` (empreinte bots, effort,
+  routage, dossier de travail et métadonnées `AGENTS.md`) et `tools::cached_definitions`
+  (empreinte compétences/MCP/connecteurs) réutilisés par le chat, le Task Engine, les
+  consultations, les approbations et les catalogues.
+- **Cache conversation Anthropic et métriques** : `cache_control` éphémère sur les deux
+  derniers messages (4 points maximum avec le système et le dernier outil) ;
+  `Usage::cached_tokens` et `Usage::cache_creation_tokens` lus depuis Anthropic, OpenAI et
+  Gemini, agrégés dans `perf.lastTurn` et affichés dans Doctor.
+- **Résumé non bloquant** : compaction déterministe synchrone (troncature des anciens
+  résultats d'outils puis retrait des échanges anciens par blocs jusqu'au budget) ; résumé
+  LLM optionnel uniquement au-delà de 75 % du budget, lancé en arrière-plan avec
+  `max_tokens = 320` et `think = false`, persisté pour le tour suivant et mis en cache par
+  empreinte des messages anciens.
+- **Approbations** : demande groupée unique pour les appels explicites d'un même lot
+  (`request_group_approval`) ; portée « modifications du dossier pour cette session »
+  limitée aux écritures de fichiers sûres dans le workspace/worktree approuvé, hors shell,
+  suppressions, secrets, MCP/connecteurs, liste noire explicite et chemins extérieurs.
+- **Exécution et caches de lecture** : parallélisme par segments de lectures sûres après
+  une écriture ; cache de `grep_search`, `list_directory`, `git_status` et `git_diff` par
+  arguments + mtime/HEAD, invalidé par les outils mutants et TTL court.
+- **Interface** : section « Performance du dernier tour » dans Doctor (préparation, attente
+  trousseau, attente approbations, premier token, LLM, outils, tokens de contexte, tokens
+  d'entrée, tokens mis en cache/écrits, appels LLM, itérations) ; dialogue d'approbation
+  groupée et bouton « Modifications du dossier pour cette session ».
+
+### Vérifié
+- `cargo test --workspace` : **820 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (432 tests) OK ;
+  `pnpm e2e` (91 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.46.0-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à compléter) ;
+- `GLM-Desktop_2.46.0_amd64.AppImage` (taille à compléter, SHA256 à compléter) ;
+- `glm-desktop-2.46.0.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter, taille et
+  SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.46.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et signatures
+  GPG `.asc` ; release GitHub `v2.46.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.46.0-1 (à compléter).
+
 ## [2.45.0] — 2026-12-28
 
 ### Modifié

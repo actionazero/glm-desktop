@@ -1,6 +1,7 @@
 //! Provider OpenAI-compatible : `/chat/completions` (SSE) et `/models`.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 use async_trait::async_trait;
@@ -116,20 +117,22 @@ impl Provider for OpenAiProvider {
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
-        let (sender, receiver) = unbounded_channel();
-        let client = self.clone();
-        let model = model.to_string();
-        tokio::spawn(async move {
-            if let Err(error) = client
-                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
-                .await
-            {
-                let _ = sender.send(ChatEvent::Error {
-                    message: error.to_string(),
-                });
-            }
-        });
-        Ok(receiver)
+        let body = openai_chat_body(model, &messages, &tools, &options);
+        self.spawn_stream(model.to_string(), body, cancel)
+    }
+
+    async fn chat_shared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        // Sérialisation synchrone : l'historique et les outils ne sont pas
+        // retenus par la tâche réseau et restent sans copie côté appelant.
+        let body = openai_chat_body(model, &messages, &tools, &options);
+        self.spawn_stream(model.to_string(), body, cancel)
     }
 
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {
@@ -144,17 +147,34 @@ impl Provider for OpenAiProvider {
 }
 
 impl OpenAiProvider {
-    async fn stream_chat(
+    fn spawn_stream(
+        &self,
+        model: String,
+        body: Value,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let (sender, receiver) = unbounded_channel();
+        let client = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = client
+                .stream_chat_prepared(&model, body, &cancel, &sender)
+                .await
+            {
+                let _ = sender.send(ChatEvent::Error {
+                    message: error.to_string(),
+                });
+            }
+        });
+        Ok(receiver)
+    }
+
+    async fn stream_chat_prepared(
         &self,
         model: &str,
-        messages: &[Message],
-        tools: &[ToolDefinition],
-        options: &SamplingOptions,
+        body: Value,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let body = openai_chat_body(model, messages, tools, options);
-
         let response = self
             .request(reqwest::Method::POST, "/chat/completions")
             .json(&body)
@@ -222,6 +242,12 @@ impl OpenAiProvider {
                                 .and_then(Value::as_u64)
                                 .unwrap_or(usage.eval_tokens as u64)
                                 as u32;
+                            if let Some(cached) = reported
+                                .pointer("/prompt_tokens_details/cached_tokens")
+                                .and_then(Value::as_u64)
+                            {
+                                usage.cached_tokens = cached as u32;
+                            }
                         }
                         let Some(delta) = value
                             .pointer("/choices/0/delta")

@@ -1202,6 +1202,14 @@ export interface AuditToolCallItem {
   createdAt: number;
 }
 
+export interface ToolApprovalCall {
+  callId: string;
+  name: string;
+  arguments: unknown;
+  security: string | null;
+  securityReason: string | null;
+}
+
 export interface ToolApproval {
   sessionId: string;
   messageId: string;
@@ -1213,6 +1221,26 @@ export interface ToolApproval {
   alwaysAllowEnabled: boolean;
   security: string | null;
   securityReason: string | null;
+  calls?: ToolApprovalCall[];
+  workspaceApprovable?: boolean;
+  workspaceRoot?: string | null;
+}
+
+export interface PerfLastTurn {
+  totalMs: number;
+  prepMs?: number;
+  keyringMs?: number;
+  approvalMs?: number;
+  firstTokenMs: number | null;
+  llmMs: number;
+  toolsMs: number;
+  llmCalls: number;
+  contextTokens: number;
+  promptTokens?: number;
+  evalTokens?: number;
+  cachedTokens?: number;
+  cacheCreationTokens?: number;
+  iterations: number;
 }
 
 export interface BackgroundTaskView {

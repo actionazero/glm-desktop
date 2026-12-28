@@ -1,11 +1,15 @@
 //! Exécution d'une génération : stream provider → outils → événements Tauri → SQLite.
 
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glm_core::{estimate_tokens, PromptBudget};
 use glm_llm::provider::Provider;
-use glm_llm::{ChatEvent, Message, Role, SamplingOptions, ToolCall, Usage};
+use glm_llm::{ChatEvent, Message, Role, SamplingOptions, ToolCall, ToolDefinition, Usage};
 use glm_memory::Db;
 use glm_tools::security::SecurityClass;
 use serde::Serialize;
@@ -187,6 +191,27 @@ struct ErrorPayload {
     message: String,
 }
 
+/// Élément d'un lot nécessitant une approbation groupée.
+type GroupApprovalEntry<'a> = (&'a ToolCall, &'a tools::ToolSpec, Option<(String, String)>);
+
+/// Appel en attente d'approbation avec son indice dans le lot.
+type IndexedApprovalEntry<'a> = (
+    usize,
+    &'a ToolCall,
+    &'a tools::ToolSpec,
+    Option<(String, String)>,
+);
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ApprovalCallPayload {
+    call_id: String,
+    name: String,
+    arguments: Value,
+    security: Option<String>,
+    security_reason: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ApprovalPayload {
@@ -200,6 +225,10 @@ struct ApprovalPayload {
     always_allow_enabled: bool,
     security: Option<String>,
     security_reason: Option<String>,
+    /// Liste complète lorsqu'un lot d'outils est approuvé en une fois.
+    calls: Vec<ApprovalCallPayload>,
+    workspace_approvable: bool,
+    workspace_root: Option<String>,
 }
 
 /// Paramètres d'échantillonnage effectifs d'un bot (défauts neutres).
@@ -226,7 +255,7 @@ pub fn start_generation<R: Runtime>(
     price_in: Option<f64>,
     price_out: Option<f64>,
     context_length: Option<u32>,
-    mut conversation: Vec<Message>,
+    conversation: Vec<Message>,
 ) -> CancellationToken {
     let cancel = CancellationToken::new();
 
@@ -248,8 +277,8 @@ pub fn start_generation<R: Runtime>(
         .require_session(&session_id)
         .ok()
         .and_then(|session| db.get_bot(&session.bot_id).ok().flatten());
-    let registry: Vec<_> = tools::definitions(&state)
-        .into_iter()
+    let registry: Vec<_> = tools::cached_definitions(&state)
+        .iter()
         .filter(|spec| {
             effort.allows_tool(&spec.definition.name)
                 && session_bot
@@ -257,6 +286,7 @@ pub fn start_generation<R: Runtime>(
                     .map(|bot| tools::tool_allowed_for_bot(bot, &spec.definition.name))
                     .unwrap_or(true)
         })
+        .cloned()
         .collect();
     let routing_enabled = crate::tool_router::routing_enabled(&db);
     let mut selected_names = crate::tool_router::initial_names(&registry, routing_enabled);
@@ -283,6 +313,9 @@ pub fn start_generation<R: Runtime>(
     let memory_app = app.clone();
 
     tauri::async_runtime::spawn(async move {
+        let spawn_started = Instant::now();
+        let keyring_ms = state.last_keyring_ms.swap(0, Ordering::Relaxed);
+        let mut conversation = Arc::new(conversation);
         if let Ok(mut active) = state.active_session.lock() {
             *active = Some(session_id.clone());
         }
@@ -319,30 +352,48 @@ pub fn start_generation<R: Runtime>(
             .unwrap_or(15)
             .min(50);
         let budget = PromptBudget::for_context_window(context_length, margin);
-        let summary_provider = crate::llm_meter::metered_provider(
-            provider.clone(),
-            state.db.clone(),
-            "summary",
-            None,
-            Some(session_id.clone()),
-            provider_id.clone(),
-        );
-        maybe_summarize_history(
-            &db,
-            &summary_provider,
-            &model,
-            &session_id,
-            &mut conversation,
-            budget.effective_tokens(),
-        )
-        .await;
+        // Compaction déterministe immédiate (aucun aller-retour réseau) : les
+        // vieux résultats d'outils sont tronqués puis les échanges les plus
+        // anciens sont retirés pour tenir dans la fenêtre. Le résumé LLM, s'il
+        // est utile, tourne en arrière-plan et ne bloque jamais le premier token.
+        let max_history_tokens = budget.effective_tokens();
+        let history_tokens_before = conversation_tokens(&conversation);
+        let summary_candidate =
+            older_messages_to_summarize(&conversation, history_tokens_before, max_history_tokens);
+        compact_history_deterministically(Arc::make_mut(&mut conversation), max_history_tokens);
+        if !summary_candidate.is_empty() {
+            let summary_provider = crate::llm_meter::metered_provider(
+                provider.clone(),
+                state.db.clone(),
+                "summary",
+                None,
+                Some(session_id.clone()),
+                provider_id.clone(),
+            );
+            spawn_background_summary(
+                db.clone(),
+                summary_provider,
+                model.clone(),
+                session_id.clone(),
+                summary_candidate,
+            );
+        }
         let turn_started = Instant::now();
+        let prep_ms = spawn_started.elapsed().as_millis() as u64;
+        let mut approval_ms = 0u64;
         let mut first_token_ms: Option<u64> = None;
         let mut llm_ms = 0u64;
         let mut tools_ms = 0u64;
         let mut llm_calls = 0usize;
         let mut max_context_tokens = 0usize;
         let mut exhausted = false;
+        let mut tool_definitions: Arc<Vec<ToolDefinition>> = Arc::new(
+            registry
+                .iter()
+                .filter(|spec| selected_names.contains(&spec.definition.name))
+                .map(|spec| spec.definition.clone())
+                .collect(),
+        );
         // Politique stricte : un résultat marqué impose une approbation
         // explicite pour le prochain outil d'écriture.
         let mut injection_pending = false;
@@ -363,24 +414,22 @@ pub fn start_generation<R: Runtime>(
                 exhausted = true;
                 break;
             }
-            inject_subagent_reports(&mut conversation, state.take_subagent_reports(&session_id));
-            let definitions: Vec<_> = registry
-                .iter()
-                .filter(|spec| selected_names.contains(&spec.definition.name))
-                .map(|spec| spec.definition.clone())
-                .collect();
+            inject_subagent_reports(
+                Arc::make_mut(&mut conversation),
+                state.take_subagent_reports(&session_id),
+            );
             let context_tokens: usize = conversation
                 .iter()
                 .map(|message| estimate_tokens(&message.content))
                 .sum::<usize>()
-                .saturating_add(definitions.len() * 160);
+                .saturating_add(tool_definitions.len() * 160);
             max_context_tokens = max_context_tokens.max(context_tokens);
             let llm_started = Instant::now();
-            let mut receiver = match crate::resilience::retry_llm_chat(
+            let mut receiver = match crate::resilience::retry_llm_chat_shared(
                 provider.as_ref(),
                 &model,
                 conversation.clone(),
-                definitions,
+                tool_definitions.clone(),
                 sampling.clone(),
                 cancel_task.clone(),
                 &crate::resilience::TokioClock,
@@ -479,6 +528,12 @@ pub fn start_generation<R: Runtime>(
                             .saturating_add(usage.prompt_tokens);
                         total_usage.eval_tokens =
                             total_usage.eval_tokens.saturating_add(usage.eval_tokens);
+                        total_usage.cached_tokens = total_usage
+                            .cached_tokens
+                            .saturating_add(usage.cached_tokens);
+                        total_usage.cache_creation_tokens = total_usage
+                            .cache_creation_tokens
+                            .saturating_add(usage.cache_creation_tokens);
                         iteration_stopped = was_stopped;
                         break;
                     }
@@ -536,7 +591,7 @@ pub fn start_generation<R: Runtime>(
                 }
             }
 
-            conversation.push(Message::assistant_tool_calls(
+            Arc::make_mut(&mut conversation).push(Message::assistant_tool_calls(
                 iteration_text.clone(),
                 calls.clone(),
             ));
@@ -558,13 +613,99 @@ pub fn start_generation<R: Runtime>(
                 None
             };
             let mut iteration_success = false;
-            let parallel_prefix = parallel_safe_prefix_len(&state, &registry, &calls);
-            let mut prefetched = if parallel_prefix > 1 {
-                execute_parallel_tools(&state, &registry, &calls[..parallel_prefix]).await
-            } else {
-                Vec::new()
-            };
-            for (index, call) in calls.into_iter().enumerate() {
+
+            // Approbations groupées : dans un même lot, toutes les demandes
+            // explicites (hors injection stricte) sont présentées en une seule
+            // confirmation. Les portées automatiques (session, persistante,
+            // confiance, dossier approuvé) restent évaluées par le flux normal.
+            let mut group_decisions: HashMap<usize, bool> = HashMap::new();
+            let strict_context = injection_pending || crate::approvals::injection_strict(&state);
+            if !strict_context {
+                let mut group_items: Vec<IndexedApprovalEntry<'_>> = Vec::new();
+                for (index, call) in calls.iter().enumerate() {
+                    let Some(spec) = registry
+                        .iter()
+                        .find(|spec| spec.definition.name == call.name)
+                    else {
+                        continue;
+                    };
+                    let verdict = tools::classify(&state, spec, &call.arguments);
+                    let class = verdict.as_ref().map(|value| value.class);
+                    let privileged_allowed = class == Some(SecurityClass::Privileged)
+                        && tools::privileged_allowed(&state, spec, &call.arguments);
+                    if matches!(class, Some(SecurityClass::Blocked))
+                        || (class == Some(SecurityClass::Privileged) && !privileged_allowed)
+                    {
+                        continue;
+                    }
+                    if !tools::approval_required(&state, spec, &call.arguments, verdict.as_ref()) {
+                        continue;
+                    }
+                    let destructive = class == Some(SecurityClass::Destructive);
+                    let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
+                    let scope = if destructive || escalated {
+                        None
+                    } else {
+                        auto_approval_scope(&state, &session_id, call, spec, verdict.as_ref())
+                    };
+                    if scope.is_some() {
+                        continue;
+                    }
+                    let warning = if destructive || escalated {
+                        verdict
+                            .as_ref()
+                            .map(|value| (value.class.as_str().to_string(), value.reason.clone()))
+                    } else {
+                        None
+                    };
+                    group_items.push((index, call, spec, warning));
+                }
+                if group_items.len() > 1 {
+                    let request_items: Vec<_> = group_items
+                        .iter()
+                        .map(|(_, call, spec, warning)| (*call, *spec, warning.clone()))
+                        .collect();
+                    let approval_started = Instant::now();
+                    let approved = request_group_approval(
+                        &app,
+                        &state,
+                        &session_id,
+                        &assistant_id,
+                        &request_items,
+                    )
+                    .await;
+                    approval_ms =
+                        approval_ms.saturating_add(approval_started.elapsed().as_millis() as u64);
+                    for (index, _, _, _) in group_items {
+                        group_decisions.insert(index, approved);
+                    }
+                }
+            }
+
+            // Parallélisme par segments : chaque suite contiguë de lectures
+            // sûres est exécutée en parallèle, y compris après une écriture,
+            // sans jamais déplacer une écriture ou une approbation.
+            let mut run_lengths: HashMap<usize, usize> = HashMap::new();
+            for (start, length) in parallel_safe_segments(&state, &registry, &calls) {
+                if length > 1 {
+                    run_lengths.insert(start, length);
+                }
+            }
+            let mut parallel_outcomes: HashMap<usize, ParallelToolOutcome> = HashMap::new();
+
+            for index in 0..calls.len() {
+                if let Some(&run_length) = run_lengths.get(&index) {
+                    let outcomes = execute_parallel_tools(
+                        &state,
+                        &registry,
+                        &calls[index..index + run_length],
+                    )
+                    .await;
+                    for (offset, outcome) in outcomes.into_iter().enumerate() {
+                        parallel_outcomes.insert(index + offset, outcome);
+                    }
+                }
+                let call = calls[index].clone();
                 let spec = registry
                     .iter()
                     .find(|spec| spec.definition.name == call.name);
@@ -578,11 +719,7 @@ pub fn start_generation<R: Runtime>(
                 let security = verdict
                     .as_ref()
                     .map(|value| value.class.as_str().to_string());
-                let prefetched_outcome = if index < parallel_prefix {
-                    prefetched.get_mut(index).and_then(|slot| slot.take())
-                } else {
-                    None
-                };
+                let prefetched_outcome = parallel_outcomes.remove(&index).flatten();
                 let result = match spec {
                     None => format!("Outil inconnu : {}", call.name),
                     Some(spec) => {
@@ -638,9 +775,12 @@ pub fn start_generation<R: Runtime>(
                                     verdict.as_ref(),
                                 );
                             let approved = if needs_approval {
-                                if strict_injection {
+                                if let Some(decided) = group_decisions.get(&index).copied() {
+                                    decided
+                                } else if strict_injection {
                                     injection_pending = false;
-                                    request_approval(
+                                    let started = Instant::now();
+                                    let approved = request_approval(
                                         &app,
                                         &state,
                                         &session_id,
@@ -652,12 +792,21 @@ pub fn start_generation<R: Runtime>(
                                             "Contenu externe suspect détecté : approbation explicite requise pour le prochain outil d'écriture.".to_string(),
                                         )),
                                     )
-                                    .await
+                                    .await;
+                                    approval_ms = approval_ms
+                                        .saturating_add(started.elapsed().as_millis() as u64);
+                                    approved
                                 } else {
-                                    let scope = if destructive {
+                                    let scope = if destructive || escalated {
                                         None
                                     } else {
-                                        crate::approvals::auto_scope(&state, spec)
+                                        auto_approval_scope(
+                                            &state,
+                                            &session_id,
+                                            &call,
+                                            spec,
+                                            verdict.as_ref(),
+                                        )
                                     };
                                     match scope {
                                         Some(_) => {
@@ -676,7 +825,8 @@ pub fn start_generation<R: Runtime>(
                                             } else {
                                                 None
                                             };
-                                            request_approval(
+                                            let started = Instant::now();
+                                            let approved = request_approval(
                                                 &app,
                                                 &state,
                                                 &session_id,
@@ -685,7 +835,11 @@ pub fn start_generation<R: Runtime>(
                                                 spec,
                                                 warning,
                                             )
-                                            .await
+                                            .await;
+                                            approval_ms = approval_ms.saturating_add(
+                                                started.elapsed().as_millis() as u64,
+                                            );
+                                            approved
                                         }
                                     }
                                 }
@@ -764,7 +918,7 @@ pub fn start_generation<R: Runtime>(
                     error_class.as_deref(),
                     injection_severity,
                     injection_excerpt.as_deref(),
-                    &mut conversation,
+                    Arc::make_mut(&mut conversation),
                 );
             }
             let discovered = match discovery_task {
@@ -772,13 +926,23 @@ pub fn start_generation<R: Runtime>(
                 None => Vec::new(),
             };
             tools_ms = tools_ms.saturating_add(tools_started.elapsed().as_millis() as u64);
-            compact_observations(&mut conversation, COMPACTION_KEEP_TOOL_RESULTS);
+            compact_observations(
+                Arc::make_mut(&mut conversation).as_mut_slice(),
+                COMPACTION_KEEP_TOOL_RESULTS,
+            );
 
             if !discovered.is_empty() {
                 let added = discovered.len();
                 for name in discovered {
                     selected_names.insert(name);
                 }
+                tool_definitions = Arc::new(
+                    registry
+                        .iter()
+                        .filter(|spec| selected_names.contains(&spec.definition.name))
+                        .map(|spec| spec.definition.clone())
+                        .collect(),
+                );
                 eprintln!(
                     "GLM_TOOLS_EXPOSED {} sur {} (+{added} découverts)",
                     selected_names.len(),
@@ -846,12 +1010,19 @@ pub fn start_generation<R: Runtime>(
         }
 
         let perf = serde_json::json!({
-            "totalMs": turn_started.elapsed().as_millis() as u64,
+            "totalMs": spawn_started.elapsed().as_millis() as u64,
+            "prepMs": prep_ms,
+            "keyringMs": keyring_ms,
+            "approvalMs": approval_ms,
             "firstTokenMs": first_token_ms,
             "llmMs": llm_ms,
             "toolsMs": tools_ms,
             "llmCalls": llm_calls,
             "contextTokens": max_context_tokens,
+            "promptTokens": total_usage.prompt_tokens,
+            "evalTokens": total_usage.eval_tokens,
+            "cachedTokens": total_usage.cached_tokens,
+            "cacheCreationTokens": total_usage.cache_creation_tokens,
             "iterations": budget_used,
         });
         let perf_text = perf.to_string();
@@ -928,23 +1099,122 @@ pub fn start_generation<R: Runtime>(
     cancel
 }
 
-/// Résumé glissant : si la conversation dépasse le budget en tokens, demande
-/// au provider de condenser les messages les plus anciens, persiste la note
-/// dans `session_summaries` et l'injecte en tête du contexte.
-async fn maybe_summarize_history(
-    db: &Db,
-    provider: &Arc<dyn Provider>,
-    model: &str,
-    session_id: &str,
-    conversation: &mut Vec<Message>,
-    max_tokens: usize,
-) -> bool {
-    let total: usize = conversation
+/// Seuil de déclenchement du résumé d'arrière-plan : 75 % de la fenêtre
+/// d'historique. En dessous, aucun appel de résumé n'est planifié.
+const SUMMARY_TRIGGER_PERCENT: usize = 75;
+/// Résumé court et sans raisonnement pour limiter son coût.
+const SUMMARY_MAX_TOKENS: u32 = 320;
+
+/// Estimation du nombre de tokens d'une conversation (même heuristique que le
+/// budget de contexte et la télémétrie).
+fn conversation_tokens(conversation: &[Message]) -> usize {
+    conversation
         .iter()
         .map(|message| estimate_tokens(&message.content))
-        .sum();
-    if total <= max_tokens {
+        .sum()
+}
+
+/// Compaction déterministe et synchrone : tronque d'abord les anciens résultats
+/// d'outils, puis retire les échanges les plus anciens par blocs complets
+/// (frontière sur un message utilisateur) jusqu'à repasser sous le budget.
+/// Aucun appel réseau n'est effectué : le premier token n'attend jamais un
+/// résumé LLM. Retourne `true` si la conversation a été modifiée.
+fn compact_history_deterministically(conversation: &mut Vec<Message>, max_tokens: usize) -> bool {
+    const OLD_TOOL_RESULT_CHARS: usize = 400;
+    const KEEP_RECENT_TOOL_RESULTS: usize = 4;
+    let budget = max_tokens.max(64);
+    if conversation_tokens(conversation) <= budget {
         return false;
+    }
+    let mut changed = false;
+    let tool_indices: Vec<usize> = conversation
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| message.role == Role::Tool)
+        .map(|(index, _)| index)
+        .collect();
+    if tool_indices.len() > KEEP_RECENT_TOOL_RESULTS {
+        for index in tool_indices
+            .iter()
+            .take(tool_indices.len() - KEEP_RECENT_TOOL_RESULTS)
+        {
+            let length = conversation[*index].content.chars().count();
+            if length > OLD_TOOL_RESULT_CHARS {
+                let kept: String = conversation[*index]
+                    .content
+                    .chars()
+                    .take(OLD_TOOL_RESULT_CHARS)
+                    .collect();
+                conversation[*index].content =
+                    format!("{kept}\n[… observation ancienne compactée · {length} caractères ]");
+                changed = true;
+            }
+        }
+    }
+    let mut removed = 0usize;
+    // Réserve la place du marqueur de compaction inséré en fin de boucle.
+    let target = if conversation_tokens(conversation) > budget {
+        budget.saturating_sub(64)
+    } else {
+        budget
+    };
+    loop {
+        if conversation_tokens(conversation) <= target {
+            break;
+        }
+        let leading_system = conversation
+            .iter()
+            .take_while(|message| message.role == Role::System)
+            .count();
+        if conversation.len().saturating_sub(leading_system) <= 6 {
+            break;
+        }
+        let cut = (leading_system..conversation.len()).find(|&index| {
+            conversation[index].role == Role::User && conversation.len() - index > 4
+        });
+        let Some(cut) = cut else {
+            break;
+        };
+        if cut == leading_system {
+            let next_cut = (leading_system + 1..conversation.len()).find(|&index| {
+                conversation[index].role == Role::User && conversation.len() - index > 4
+            });
+            let Some(next_cut) = next_cut else {
+                break;
+            };
+            removed += next_cut - leading_system;
+            conversation.drain(leading_system..next_cut);
+        } else {
+            removed += cut - leading_system;
+            conversation.drain(leading_system..cut);
+        }
+        changed = true;
+    }
+    if removed > 0 {
+        let insert_at = conversation
+            .iter()
+            .take_while(|message| message.role == Role::System)
+            .count();
+        conversation.insert(
+            insert_at,
+            Message::system(format!(
+                "Contexte ancien compacté automatiquement : {removed} message(s) retiré(s) pour tenir dans la fenêtre de contexte."
+            )),
+        );
+    }
+    changed
+}
+
+/// Messages anciens à résumer en arrière-plan lorsque la conversation dépasse
+/// le seuil réel (75 % du budget). Retourne vide sinon.
+fn older_messages_to_summarize(
+    conversation: &[Message],
+    total_tokens: usize,
+    max_tokens: usize,
+) -> Vec<Message> {
+    let threshold = max_tokens.saturating_mul(SUMMARY_TRIGGER_PERCENT) / 100;
+    if total_tokens <= threshold {
+        return Vec::new();
     }
     let non_system: Vec<Message> = conversation
         .iter()
@@ -952,12 +1222,71 @@ async fn maybe_summarize_history(
         .cloned()
         .collect();
     if non_system.len() <= 4 {
-        return false;
+        return Vec::new();
     }
     let keep = (non_system.len() / 3).max(4).min(non_system.len() - 1);
     let split = non_system.len() - keep;
-    let oldest = &non_system[..split];
-    let kept = &non_system[split..];
+    non_system[..split].to_vec()
+}
+
+/// Empreinte des échanges anciens : le résumé n'est recalculé que lorsqu'ils
+/// changent réellement.
+fn history_summary_fingerprint(messages: &[Message]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for message in messages {
+        let role = match message.role {
+            Role::System => "system",
+            Role::User => "user",
+            Role::Assistant => "assistant",
+            Role::Tool => "tool",
+        };
+        role.hash(&mut hasher);
+        message.content.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn summary_fingerprint_key(session_id: &str) -> String {
+    format!("session.summaryFingerprint.{session_id}")
+}
+
+fn spawn_background_summary(
+    db: Arc<Db>,
+    provider: Arc<dyn Provider>,
+    model: String,
+    session_id: String,
+    oldest: Vec<Message>,
+) {
+    tauri::async_runtime::spawn(async move {
+        let _ = summarize_old_history(&db, &provider, &model, &session_id, &oldest).await;
+    });
+}
+
+/// Résume les échanges anciens en arrière-plan puis persiste le résumé pour
+/// les tours suivants (jamais injecté dans la conversation en cours). Le
+/// résultat est mis en cache par empreinte des messages anciens : un appel
+/// répété sans nouveaux échanges ne relance pas le modèle.
+async fn summarize_old_history(
+    db: &Db,
+    provider: &Arc<dyn Provider>,
+    model: &str,
+    session_id: &str,
+    oldest: &[Message],
+) -> bool {
+    if oldest.is_empty() {
+        return false;
+    }
+    let fingerprint = format!("{:016x}", history_summary_fingerprint(oldest));
+    let key = summary_fingerprint_key(session_id);
+    if db
+        .get_setting(&key)
+        .ok()
+        .flatten()
+        .as_deref()
+        .is_some_and(|cached| cached == fingerprint)
+    {
+        return false;
+    }
     let previous = db
         .get_session_summary(session_id)
         .ok()
@@ -982,19 +1311,24 @@ Ne réponds que par le résumé, sans préambule.",
         };
         prompt.push_str(&format!(
             "[{label}] {}\n",
-            message.content.chars().take(2000).collect::<String>()
+            message.content.chars().take(2_000).collect::<String>()
         ));
     }
-    let messages = vec![
+    let messages = Arc::new(vec![
         Message::system("Tu résumes des conversations de manière fidèle et compacte."),
         Message::user(prompt),
-    ];
-    let Ok(mut receiver) = crate::resilience::retry_llm_chat(
+    ]);
+    let sampling = SamplingOptions {
+        max_tokens: Some(SUMMARY_MAX_TOKENS),
+        think: Some(false),
+        ..SamplingOptions::default()
+    };
+    let Ok(mut receiver) = crate::resilience::retry_llm_chat_shared(
         provider.as_ref(),
         model,
         messages,
-        Vec::new(),
-        SamplingOptions::default(),
+        Arc::new(Vec::new()),
+        sampling,
         CancellationToken::new(),
         &crate::resilience::TokioClock,
     )
@@ -1016,18 +1350,11 @@ Ne réponds que par le résumé, sans préambule.",
         return false;
     }
     let _ = db.save_session_summary(session_id, summary);
-    let system = conversation
-        .first()
-        .cloned()
-        .unwrap_or_else(|| Message::system(""));
-    let mut rebuilt = vec![
-        system,
-        Message::system(format!(
-            "Résumé condensé des échanges précédents :\n{summary}"
-        )),
-    ];
-    rebuilt.extend(kept.iter().cloned());
-    *conversation = rebuilt;
+    let _ = db.set_setting(&key, &fingerprint);
+    eprintln!(
+        "GLM_SUMMARY session={session_id} chars={}",
+        summary.chars().count()
+    );
     true
 }
 
@@ -1065,6 +1392,7 @@ fn is_parallel_safe_call(state: &AppState, registry: &[tools::ToolSpec], call: &
 
 /// Longueur du préfixe contigu de lectures sûres au début d'un lot : ces
 /// appels peuvent être exécutés en parallèle avant les écritures/approbations.
+#[cfg(test)]
 fn parallel_safe_prefix_len(
     state: &AppState,
     registry: &[tools::ToolSpec],
@@ -1074,6 +1402,55 @@ fn parallel_safe_prefix_len(
         .iter()
         .take_while(|call| is_parallel_safe_call(state, registry, call))
         .count()
+}
+
+/// Découpe un lot en suites contiguës de lectures sûres. Chaque suite peut
+/// être exécutée en parallèle sans dépasser une écriture ou une approbation ;
+/// les segments sont rendus dans l'ordre du lot.
+fn parallel_safe_segments(
+    state: &AppState,
+    registry: &[tools::ToolSpec],
+    calls: &[ToolCall],
+) -> Vec<(usize, usize)> {
+    let mut segments = Vec::new();
+    let mut index = 0usize;
+    while index < calls.len() {
+        if is_parallel_safe_call(state, registry, &calls[index]) {
+            let start = index;
+            while index < calls.len() && is_parallel_safe_call(state, registry, &calls[index]) {
+                index += 1;
+            }
+            segments.push((start, index - start));
+        } else {
+            index += 1;
+        }
+    }
+    segments
+}
+
+/// Portée automatique effective pour un outil : d'abord les approbations
+/// existantes (session, persistante, confiance), puis l'approbation
+/// « modifications du dossier pour cette session ». Jamais pour une action
+/// destructive ou escaladée.
+fn auto_approval_scope(
+    state: &AppState,
+    session_id: &str,
+    call: &ToolCall,
+    spec: &tools::ToolSpec,
+    verdict: Option<&glm_tools::security::SecurityVerdict>,
+) -> Option<&'static str> {
+    if verdict.is_some_and(|value| value.escalated)
+        || verdict.is_some_and(|value| {
+            matches!(
+                value.class,
+                SecurityClass::Destructive | SecurityClass::Blocked | SecurityClass::Privileged
+            )
+        })
+    {
+        return None;
+    }
+    crate::approvals::auto_scope(state, spec)
+        .or_else(|| crate::approvals::workspace_scope(state, session_id, call, spec, verdict))
 }
 
 /// Vrai si tous les appels d'un tour sont des lectures sans état, sans
@@ -1237,7 +1614,7 @@ async fn build_checkpoint<R: Runtime>(
     assistant_id: &str,
     provider: &Arc<dyn Provider>,
     model: &str,
-    conversation: &[Message],
+    conversation: &Arc<Vec<Message>>,
     sampling: &SamplingOptions,
     mode: BudgetMode,
     used: usize,
@@ -1252,14 +1629,14 @@ async fn build_checkpoint<R: Runtime>(
          3) la prochaine étape prévue. Termine par « Prochaine étape : … ».",
         mode.as_str()
     );
-    let mut checkpoint_conversation = conversation.to_vec();
+    let mut checkpoint_conversation = (**conversation).clone();
     checkpoint_conversation.push(Message::user(prompt));
     let mut summary = String::new();
     if let Ok(mut receiver) = provider
-        .chat_with_options(
+        .chat_shared(
             model,
-            checkpoint_conversation,
-            Vec::new(),
+            Arc::new(checkpoint_conversation),
+            Arc::new(Vec::new()),
             sampling.clone(),
             cancel,
         )
@@ -1275,6 +1652,12 @@ async fn build_checkpoint<R: Runtime>(
                         .saturating_add(usage.prompt_tokens);
                     total_usage.eval_tokens =
                         total_usage.eval_tokens.saturating_add(usage.eval_tokens);
+                    total_usage.cached_tokens = total_usage
+                        .cached_tokens
+                        .saturating_add(usage.cached_tokens);
+                    total_usage.cache_creation_tokens = total_usage
+                        .cache_creation_tokens
+                        .saturating_add(usage.cache_creation_tokens);
                     break;
                 }
                 ChatEvent::Error { .. } => break,
@@ -1311,6 +1694,11 @@ pub(crate) async fn request_approval<R: Runtime>(
         crate::benchmark_support::record_approval();
         return true;
     }
+    let verdict = tools::classify(state, spec, &call.arguments);
+    let workspace_root =
+        crate::approvals::workspace_write_root(state, call, spec, verdict.as_ref());
+    let connection_write = crate::approvals::is_connection_write(state, &call.name);
+    let auto_approvable = !crate::approvals::is_blacklisted(state, spec) && !connection_write;
     let (sender, receiver) = oneshot::channel();
     {
         let Ok(mut approvals) = state.approvals.lock() else {
@@ -1320,11 +1708,13 @@ pub(crate) async fn request_approval<R: Runtime>(
             call.id.clone(),
             crate::state::PendingApproval {
                 tool_name: call.name.clone(),
+                tool_names: vec![call.name.clone()],
                 sender,
+                session_id: session_id.to_string(),
+                workspace_root: workspace_root.clone(),
             },
         );
     }
-    let connection_write = crate::approvals::is_connection_write(state, &call.name);
     let _ = app.emit(
         EVENT_APPROVAL,
         ApprovalPayload {
@@ -1334,11 +1724,20 @@ pub(crate) async fn request_approval<R: Runtime>(
             name: call.name.clone(),
             arguments: call.arguments.clone(),
             requires_approval: true,
-            auto_approvable: !crate::approvals::is_blacklisted(state, spec) && !connection_write,
+            auto_approvable,
             always_allow_enabled: crate::approvals::always_allow_enabled(state)
                 && !connection_write,
             security: security.as_ref().map(|(class, _)| class.clone()),
             security_reason: security.map(|(_, reason)| reason),
+            calls: vec![ApprovalCallPayload {
+                call_id: call.id.clone(),
+                name: call.name.clone(),
+                arguments: call.arguments.clone(),
+                security: None,
+                security_reason: None,
+            }],
+            workspace_approvable: workspace_root.is_some(),
+            workspace_root,
         },
     );
     match tokio::time::timeout(APPROVAL_TIMEOUT, receiver).await {
@@ -1346,6 +1745,117 @@ pub(crate) async fn request_approval<R: Runtime>(
         _ => {
             if let Ok(mut approvals) = state.approvals.lock() {
                 approvals.remove(&call.id);
+            }
+            false
+        }
+    }
+}
+
+/// Demande groupée : une seule confirmation pour tous les appels explicites
+/// d'un même lot d'outils. Le bouton « modifications du dossier » n'est
+/// proposé que si tous les appels sont des écritures sûres dans le même
+/// dossier de travail ; les autres portées restent filtrées outil par outil.
+async fn request_group_approval<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &AppState,
+    session_id: &str,
+    message_id: &str,
+    items: &[GroupApprovalEntry<'_>],
+) -> bool {
+    if items.is_empty() {
+        return true;
+    }
+    if crate::benchmark_support::auto_approve(&state.db) {
+        crate::benchmark_support::record_approval();
+        return true;
+    }
+    let group_id = format!("group-{}", uuid::Uuid::new_v4());
+    let mut tool_names: Vec<String> = Vec::new();
+    let mut calls_payload: Vec<ApprovalCallPayload> = Vec::new();
+    let mut all_auto_approvable = true;
+    let mut all_always_allow = true;
+    let mut all_workspace = true;
+    let mut workspace_roots: Vec<String> = Vec::new();
+    let first_security = items
+        .first()
+        .and_then(|(_, _, warning)| warning.as_ref().map(|(class, _)| class.clone()));
+    let first_reason = items
+        .first()
+        .and_then(|(_, _, warning)| warning.as_ref().map(|(_, reason)| reason.clone()));
+    for (call, spec, warning) in items {
+        if !tool_names.contains(&call.name) {
+            tool_names.push(call.name.clone());
+        }
+        let connection_write = crate::approvals::is_connection_write(state, &call.name);
+        let auto_approvable = !crate::approvals::is_blacklisted(state, spec) && !connection_write;
+        all_auto_approvable &= auto_approvable;
+        all_always_allow &= !connection_write;
+        let verdict = tools::classify(state, spec, &call.arguments);
+        match crate::approvals::workspace_write_root(state, call, spec, verdict.as_ref()) {
+            Some(root) => {
+                if !workspace_roots.contains(&root) {
+                    workspace_roots.push(root);
+                }
+            }
+            None => all_workspace = false,
+        }
+        calls_payload.push(ApprovalCallPayload {
+            call_id: call.id.clone(),
+            name: call.name.clone(),
+            arguments: call.arguments.clone(),
+            security: warning.as_ref().map(|(class, _)| class.clone()),
+            security_reason: warning.as_ref().map(|(_, reason)| reason.clone()),
+        });
+    }
+    let workspace_root = if all_workspace && workspace_roots.len() == 1 {
+        workspace_roots.into_iter().next()
+    } else {
+        None
+    };
+    let (sender, receiver) = oneshot::channel();
+    {
+        let Ok(mut approvals) = state.approvals.lock() else {
+            return false;
+        };
+        approvals.insert(
+            group_id.clone(),
+            crate::state::PendingApproval {
+                tool_name: tool_names.first().cloned().unwrap_or_default(),
+                tool_names,
+                sender,
+                session_id: session_id.to_string(),
+                workspace_root: workspace_root.clone(),
+            },
+        );
+    }
+    let _ = app.emit(
+        EVENT_APPROVAL,
+        ApprovalPayload {
+            session_id: session_id.to_string(),
+            message_id: message_id.to_string(),
+            call_id: group_id.clone(),
+            name: format!("{} outils", items.len()),
+            arguments: Value::Array(
+                items
+                    .iter()
+                    .map(|(call, _, _)| call.arguments.clone())
+                    .collect(),
+            ),
+            requires_approval: true,
+            auto_approvable: all_auto_approvable,
+            always_allow_enabled: all_always_allow && crate::approvals::always_allow_enabled(state),
+            security: first_security,
+            security_reason: first_reason,
+            calls: calls_payload,
+            workspace_approvable: workspace_root.is_some(),
+            workspace_root,
+        },
+    );
+    match tokio::time::timeout(APPROVAL_TIMEOUT, receiver).await {
+        Ok(Ok(approved)) => approved,
+        _ => {
+            if let Ok(mut approvals) = state.approvals.lock() {
+                approvals.remove(&group_id);
             }
             false
         }
@@ -1460,6 +1970,8 @@ mod tests {
         assert!(sampling_for_bot(Some(&preset)).is_empty());
     }
 
+    static SUMMARY_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
     struct SummaryProvider;
 
     #[async_trait::async_trait]
@@ -1483,6 +1995,7 @@ mod tests {
             _options: SamplingOptions,
             _cancel: CancellationToken,
         ) -> Result<glm_llm::provider::ChatStream, glm_llm::LlmError> {
+            SUMMARY_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
             let _ = sender.send(ChatEvent::Token {
                 delta: "RÉSUMÉ-GLISSANT-TEST".into(),
@@ -1504,10 +2017,8 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn summarizes_history_above_token_threshold_and_injects_summary() {
-        let db = Db::open_in_memory().expect("db");
-        let mut conversation = vec![Message::system("persona")];
+    fn long_conversation() -> Vec<Message> {
+        let mut conversation = vec![Message::system("persona stable")];
         for index in 0..12 {
             conversation.push(Message::user(format!(
                 "message ancien {index} avec beaucoup de contenu pour dépasser le seuil"
@@ -1515,44 +2026,103 @@ mod tests {
             conversation.push(Message::assistant(format!("réponse ancienne {index}")));
         }
         conversation.push(Message::user("dernière question"));
-        let provider: Arc<dyn Provider> = Arc::new(SummaryProvider);
-        let summarized = maybe_summarize_history(
-            &db,
-            &provider,
-            "fake-model",
-            "session-summary",
+        conversation
+    }
+
+    #[test]
+    fn deterministic_compaction_runs_without_llm_and_preserves_recent_turn() {
+        let mut conversation = long_conversation();
+        let before = conversation.clone();
+        assert!(!compact_history_deterministically(
             &mut conversation,
-            80,
-        )
-        .await;
-        assert!(summarized);
+            100_000
+        ));
+        assert_eq!(before, conversation);
+
+        assert!(compact_history_deterministically(&mut conversation, 120));
+        assert_eq!(conversation[0].content, "persona stable");
+        assert!(conversation
+            .iter()
+            .any(|message| message.content.contains("compacté automatiquement")));
+        assert_eq!(
+            conversation.last().expect("dernier").content,
+            "dernière question"
+        );
+        assert!(conversation.len() < before.len());
+        assert!(
+            conversation_tokens(&conversation) <= 120,
+            "tokens={} messages={}",
+            conversation_tokens(&conversation),
+            conversation.len()
+        );
+    }
+
+    #[tokio::test]
+    async fn background_summary_is_cached_and_only_runs_above_real_threshold() {
+        SUMMARY_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+        let db = Db::open_in_memory().expect("db");
+        let conversation = long_conversation();
+        let total = conversation_tokens(&conversation);
+        // Sous le seuil de 75 % : rien à résumer.
+        assert!(older_messages_to_summarize(&conversation, total, total * 2).is_empty());
+        let oldest = older_messages_to_summarize(&conversation, total, total);
+        assert!(!oldest.is_empty());
+
+        let provider: Arc<dyn Provider> = Arc::new(SummaryProvider);
+        assert!(
+            summarize_old_history(&db, &provider, "fake-model", "session-summary", &oldest).await
+        );
         assert_eq!(
             db.get_session_summary("session-summary")
                 .expect("summary")
                 .as_deref(),
             Some("RÉSUMÉ-GLISSANT-TEST")
         );
-        assert_eq!(conversation[0].content, "persona");
-        assert!(conversation[1].content.contains("RÉSUMÉ-GLISSANT-TEST"));
-        assert_eq!(
-            conversation.last().expect("dernier").content,
-            "dernière question"
-        );
-        assert!(conversation.len() <= 10);
-        // Sous le seuil : pas de nouvel appel ni de modification.
-        let before = conversation.clone();
+        // Même empreinte : le résumé en cache n'est pas recalculé.
         assert!(
-            !maybe_summarize_history(
-                &db,
-                &provider,
-                "fake-model",
-                "session-summary",
-                &mut conversation,
-                10_000
-            )
-            .await
+            !summarize_old_history(&db, &provider, "fake-model", "session-summary", &oldest).await
         );
-        assert_eq!(before, conversation);
+        assert_eq!(SUMMARY_CALLS.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(db
+            .get_setting(&summary_fingerprint_key("session-summary"))
+            .expect("setting")
+            .is_some());
+    }
+
+    #[test]
+    fn parallel_safe_segments_continue_after_a_write() {
+        let state = AppState::new(Db::open_in_memory().expect("db"));
+        let registry = crate::tools::cached_definitions(&state);
+        let call = |name: &str, arguments: Value| ToolCall {
+            id: format!("{name}-{}", uuid::Uuid::new_v4()),
+            name: name.into(),
+            arguments,
+        };
+        let mixed = vec![
+            call("read_file", serde_json::json!({ "path": "a.txt" })),
+            call("list_directory", serde_json::json!({ "path": "." })),
+            call(
+                "write_file",
+                serde_json::json!({ "path": "a.txt", "content": "x" }),
+            ),
+            call("read_file", serde_json::json!({ "path": "b.txt" })),
+            call("grep_search", serde_json::json!({ "pattern": "x" })),
+        ];
+        let segments = parallel_safe_segments(&state, &registry, &mixed);
+        assert_eq!(segments, vec![(0, 2), (3, 2)]);
+        assert_eq!(parallel_safe_prefix_len(&state, &registry, &mixed), 2);
+        // Un segment isolé n'est pas lancé en tâche parallèle.
+        let single = vec![
+            call(
+                "write_file",
+                serde_json::json!({ "path": "a.txt", "content": "x" }),
+            ),
+            call("read_file", serde_json::json!({ "path": "a.txt" })),
+        ];
+        assert_eq!(
+            parallel_safe_segments(&state, &registry, &single),
+            vec![(1, 1)]
+        );
     }
 
     #[test]

@@ -1051,3 +1051,70 @@ async fn generate_image_avec_preset_produit_les_dimensions_exactes() {
     .expect_err("preset inconnu");
     assert!(error.contains("Preset inconnu"), "{error}");
 }
+
+#[test]
+fn cached_definitions_reuses_registry_until_inputs_change() {
+    let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+    let first = cached_definitions(&state);
+    let second = cached_definitions(&state);
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    let fresh = definitions(&state);
+    assert_eq!(fresh.len(), first.len());
+}
+
+#[tokio::test]
+async fn list_directory_and_grep_cache_are_invalidated_by_writes() {
+    let dir = tempfile::tempdir().expect("dossier");
+    std::fs::write(dir.path().join("a.txt"), "alpha\n").expect("fichier");
+    let state = file_state(dir.path());
+    let list_spec = spec_named(&state, "list_directory");
+    let grep_spec = spec_named(&state, "grep_search");
+    let write_spec = spec_named(&state, "write_file");
+    let list_args = json!({ "path": dir.path().to_string_lossy() });
+    let grep_args = json!({ "pattern": "beta", "path": dir.path().to_string_lossy() });
+
+    let first_list = execute_detailed(&state, &list_spec, &list_args)
+        .await
+        .expect("liste")
+        .text;
+    assert!(first_list.contains("a.txt"));
+    assert_eq!(
+        execute_detailed(&state, &list_spec, &list_args)
+            .await
+            .expect("liste cache")
+            .text,
+        first_list
+    );
+    let first_grep = execute_detailed(&state, &grep_spec, &grep_args)
+        .await
+        .expect("grep")
+        .text;
+    assert!(first_grep.contains("Aucun résultat"));
+
+    // Une écriture via les outils invalide les caches de lecture coûteuse.
+    execute_detailed(
+        &state,
+        &write_spec,
+        &json!({ "path": dir.path().join("b.txt").to_string_lossy(), "content": "beta\n" }),
+    )
+    .await
+    .expect("écriture");
+    let second_list = execute_detailed(&state, &list_spec, &list_args)
+        .await
+        .expect("liste après écriture")
+        .text;
+    assert!(second_list.contains("b.txt"));
+    let second_grep = execute_detailed(&state, &grep_spec, &grep_args)
+        .await
+        .expect("grep après écriture")
+        .text;
+    assert!(second_grep.contains("b.txt"));
+
+    // list_directory reste validé par le mtime du dossier même sans outil mutant.
+    std::fs::write(dir.path().join("c.txt"), "gamma\n").expect("fichier externe");
+    let third_list = execute_detailed(&state, &list_spec, &list_args)
+        .await
+        .expect("liste après écriture externe")
+        .text;
+    assert!(third_list.contains("c.txt"));
+}

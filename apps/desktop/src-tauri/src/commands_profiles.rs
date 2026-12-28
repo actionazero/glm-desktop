@@ -46,9 +46,9 @@ pub fn subagent_profile_save(
     {
         profile.model = None;
     }
-    let known: Vec<String> = crate::tools::definitions(&state)
-        .into_iter()
-        .map(|spec| spec.definition.name)
+    let known: Vec<String> = crate::tools::cached_definitions(&state)
+        .iter()
+        .map(|spec| spec.definition.name.clone())
         .collect();
     let unknown = unknown_tools(&known, &profile.tools);
     if let Some(tool) = unknown.first() {
@@ -78,11 +78,11 @@ pub fn subagent_profile_delete(state: State<'_, AppState>, id: String) -> Result
 
 #[tauri::command(async)]
 pub fn tools_catalog(state: State<'_, AppState>) -> Vec<ToolCatalogEntry> {
-    crate::tools::definitions(&state)
-        .into_iter()
+    crate::tools::cached_definitions(&state)
+        .iter()
         .map(|spec| ToolCatalogEntry {
-            name: spec.definition.name,
-            description: spec.definition.description,
+            name: spec.definition.name.clone(),
+            description: spec.definition.description.clone(),
             requires_approval: spec.requires_approval,
         })
         .collect()

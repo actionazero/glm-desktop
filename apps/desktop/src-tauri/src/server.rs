@@ -89,8 +89,13 @@ impl DesktopBackend {
         if let Some((prefix, rest)) = model.split_once('/') {
             if !rest.trim().is_empty() {
                 if let Some(stored) = providers.iter().find(|provider| provider.id == prefix) {
-                    let client = resolve_provider(&self.db, &stored.id)
-                        .map_err(ChatError::InvalidRequest)?;
+                    let client = match self.state.as_ref() {
+                        Some(state) => {
+                            crate::commands_providers::resolve_provider_cached(state, &stored.id)
+                        }
+                        None => resolve_provider(&self.db, &stored.id),
+                    }
+                    .map_err(ChatError::InvalidRequest)?;
                     return Ok((
                         client,
                         stored.id.clone(),
@@ -104,8 +109,13 @@ impl DesktopBackend {
         for stored in providers {
             let models = self.list_provider_models(&stored).await;
             if models.iter().any(|entry| entry.name == model) {
-                let client =
-                    resolve_provider(&self.db, &stored.id).map_err(ChatError::InvalidRequest)?;
+                let client = match self.state.as_ref() {
+                    Some(state) => {
+                        crate::commands_providers::resolve_provider_cached(state, &stored.id)
+                    }
+                    None => resolve_provider(&self.db, &stored.id),
+                }
+                .map_err(ChatError::InvalidRequest)?;
                 return Ok((
                     client,
                     stored.id.clone(),

@@ -102,6 +102,30 @@ pub fn validate_git_ref(reference: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+/// Empreinte rapide de l'état Git : HEAD courant + métadonnées de l'index
+/// (mtime/taille). Sert de clé de cache pour `git_status` et `git_diff`.
+pub fn git_fingerprint(cwd: &Path) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    cwd.to_string_lossy().hash(&mut hasher);
+    run_git(cwd, &["rev-parse", "HEAD"])
+        .unwrap_or_default()
+        .trim()
+        .hash(&mut hasher);
+    if let Ok(metadata) = std::fs::metadata(cwd.join(".git").join("index")) {
+        metadata.len().hash(&mut hasher);
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        modified.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
 pub fn git_status(cwd: &Path) -> Result<String, String> {
     ensure_repository(cwd)?;
     let output = run_git(cwd, &["status", "--short", "--branch"])?;

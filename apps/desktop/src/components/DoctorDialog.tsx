@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Check, Copy, Download, RefreshCw, Stethoscope, X } from "lucide-react";
-import type { DataDoctorReport, SupportReport } from "@glm/shared";
+import type { DataDoctorReport, PerfLastTurn, SupportReport } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
 import { dataDoctor } from "../lib/backup";
@@ -14,6 +14,12 @@ function formatBytes(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mo`;
   if (value >= 1_000) return `${Math.round(value / 1_000)} ko`;
   return `${value} o`;
+}
+
+function formatMs(value: number | null | undefined): string {
+  if (value == null) return "—";
+  if (value >= 1_000) return `${(value / 1_000).toFixed(2)} s`;
+  return `${Math.round(value)} ms`;
 }
 
 export function DoctorDialog() {
@@ -28,6 +34,7 @@ export function DoctorDialog() {
   const previousFocus = useRef<HTMLElement | null>(null);
   const [data, setData] = useState<DataDoctorReport | null>(null);
   const [support, setSupport] = useState<SupportReport | null>(null);
+  const [perf, setPerf] = useState<PerfLastTurn | null>(null);
   const [supportError, setSupportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -36,9 +43,10 @@ export function DoctorDialog() {
   const refresh = useCallback(async () => {
     setLoading(true);
     setSupportError(null);
-    const [doctorResult, supportResult] = await Promise.allSettled([
+    const [doctorResult, supportResult, perfResult] = await Promise.allSettled([
       dataDoctor(),
       invoke<SupportReport>("support_report"),
+      invoke<PerfLastTurn | null>("perf_last_turn"),
     ]);
     if (doctorResult.status === "fulfilled") setData(doctorResult.value);
     if (supportResult.status === "fulfilled") {
@@ -47,6 +55,7 @@ export function DoctorDialog() {
     } else {
       setSupportError(errorMessage(supportResult.reason));
     }
+    setPerf(perfResult.status === "fulfilled" ? (perfResult.value ?? null) : null);
     setLoading(false);
   }, []);
 
@@ -57,21 +66,25 @@ export function DoctorDialog() {
     let cancelled = false;
     setData(null);
     setSupport(null);
+    setPerf(null);
     setSupportError(null);
     setNotice(null);
     setLoading(true);
-    void Promise.allSettled([dataDoctor(), invoke<SupportReport>("support_report")]).then(
-      ([doctorResult, supportResult]) => {
-        if (cancelled) return;
-        if (doctorResult.status === "fulfilled") setData(doctorResult.value);
-        if (supportResult.status === "fulfilled") {
-          setSupport(supportResult.value);
-        } else {
-          setSupportError(errorMessage(supportResult.reason));
-        }
-        setLoading(false);
-      },
-    );
+    void Promise.allSettled([
+      dataDoctor(),
+      invoke<SupportReport>("support_report"),
+      invoke<PerfLastTurn | null>("perf_last_turn"),
+    ]).then(([doctorResult, supportResult, perfResult]) => {
+      if (cancelled) return;
+      if (doctorResult.status === "fulfilled") setData(doctorResult.value);
+      if (supportResult.status === "fulfilled") {
+        setSupport(supportResult.value);
+      } else {
+        setSupportError(errorMessage(supportResult.reason));
+      }
+      setPerf(perfResult.status === "fulfilled" ? (perfResult.value ?? null) : null);
+      setLoading(false);
+    });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
@@ -192,6 +205,26 @@ export function DoctorDialog() {
       ]
     : [];
 
+  const perfRows: Array<[string, string]> = perf
+    ? [
+        [t("doctor.performance.total"), formatMs(perf.totalMs)],
+        [t("doctor.performance.prep"), formatMs(perf.prepMs)],
+        [t("doctor.performance.keyring"), formatMs(perf.keyringMs)],
+        [t("doctor.performance.approval"), formatMs(perf.approvalMs)],
+        [t("doctor.performance.firstToken"), formatMs(perf.firstTokenMs)],
+        [t("doctor.performance.llm"), formatMs(perf.llmMs)],
+        [t("doctor.performance.tools"), formatMs(perf.toolsMs)],
+        [t("doctor.performance.context"), String(perf.contextTokens)],
+        [t("doctor.performance.promptTokens"), String(perf.promptTokens ?? "—")],
+        [
+          t("doctor.performance.cached"),
+          `${perf.cachedTokens ?? 0}${perf.cacheCreationTokens ? ` (+${perf.cacheCreationTokens} ${t("doctor.performance.cacheCreation")})` : ""}`,
+        ],
+        [t("doctor.performance.calls"), String(perf.llmCalls)],
+        [t("doctor.performance.iterations"), String(perf.iterations)],
+      ]
+    : [];
+
   return (
     <div
       className="modal-backdrop"
@@ -294,6 +327,20 @@ export function DoctorDialog() {
             </dl>
           ) : (
             <p className="doctor-loading">{t("doctor.loading")}</p>
+          )}
+
+          <h3 className="doctor-section-title">{t("doctor.performance.title")}</h3>
+          {perf ? (
+            <dl className="doctor-grid doctor-performance" data-testid="doctor-performance">
+              {perfRows.map(([label, value]) => (
+                <div className="doctor-row" key={label}>
+                  <dt>{label}</dt>
+                  <dd title={value}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="doctor-loading">{t("doctor.performance.none")}</p>
           )}
 
           <h3 className="doctor-section-title">{t("doctor.checks.title")}</h3>

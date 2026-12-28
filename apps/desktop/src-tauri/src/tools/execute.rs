@@ -3,6 +3,75 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Durée de vie courte des caches grep/git : les mutations via nos outils
+/// vident le cache immédiatement ; ce TTL couvre les modifications externes.
+const VOLATILE_TOOL_CACHE_TTL: std::time::Duration = std::time::Duration::from_millis(1_500);
+
+fn arguments_hash(arguments: &Value) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    arguments.to_string().hash(&mut hasher);
+    hasher.finish()
+}
+
+fn path_mtime_ns(path: &Path) -> i128 {
+    std::fs::metadata(path)
+        .ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos() as i128)
+        .unwrap_or(0)
+}
+
+fn cached_tool_result(
+    state: &AppState,
+    key: &str,
+    fingerprint: u64,
+    max_age: Option<std::time::Duration>,
+) -> Option<String> {
+    let cache = state.tool_result_cache.lock().ok()?;
+    let (cached_fingerprint, text, inserted) = cache.get(key)?;
+    if *cached_fingerprint != fingerprint {
+        return None;
+    }
+    if max_age.is_some_and(|limit| inserted.elapsed() > limit) {
+        return None;
+    }
+    Some(text.clone())
+}
+
+fn store_tool_result(state: &AppState, key: String, fingerprint: u64, text: &str) {
+    if let Ok(mut cache) = state.tool_result_cache.lock() {
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        cache.insert(
+            key,
+            (fingerprint, text.to_string(), std::time::Instant::now()),
+        );
+    }
+}
+
+fn is_mutating_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "write_file"
+            | "edit_file"
+            | "append_file"
+            | "apply_patch"
+            | "run_command"
+            | "run_shell"
+            | "git_commit"
+            | "git_branch"
+            | "git_stash"
+            | "delete_file"
+            | "remove_file"
+            | "move_file"
+            | "copy_file"
+    )
+}
+
 /// Refuse les fichiers sensibles, y compris lorsqu'ils sont atteints par un
 /// lien symbolique ou un chemin relatif au sandbox.
 fn ensure_not_sensitive(
@@ -263,10 +332,13 @@ async fn execute_raw(
     arguments: &Value,
 ) -> Result<String, String> {
     let name = spec.definition.name.as_str();
+    if is_mutating_tool(name) {
+        state.invalidate_tool_result_cache();
+    }
     let text = match name {
         "run_command" => return run_command(state, arguments).await,
         "search_tools" => {
-            let registry = definitions(state);
+            let registry = crate::tools::cached_definitions(state);
             crate::tool_router::search_result_semantic(&state.db, &registry, arguments).await
         }
         "read_file" => {
@@ -357,7 +429,19 @@ async fn execute_raw(
         }
         "git_status" => {
             let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
-            crate::tools::git::git_status(Path::new(&cwd))?
+            let cache_key = format!("git_status:{cwd}");
+            let fingerprint = crate::tools::git::git_fingerprint(Path::new(&cwd));
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
+            let text = crate::tools::git::git_status(Path::new(&cwd))?;
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "git_diff" => {
             let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
@@ -375,7 +459,26 @@ async fn execute_raw(
                 .get("max_lines")
                 .and_then(Value::as_u64)
                 .unwrap_or(300) as usize;
-            crate::tools::git::git_diff(Path::new(&cwd), staged, stat, reference, path, max_lines)?
+            let cache_key = format!("git_diff:{cwd}:{arguments}");
+            let fingerprint = crate::tools::git::git_fingerprint(Path::new(&cwd));
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
+            let text = crate::tools::git::git_diff(
+                Path::new(&cwd),
+                staged,
+                stat,
+                reference,
+                path,
+                max_lines,
+            )?;
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "git_log" => {
             let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
@@ -625,13 +728,34 @@ async fn execute_raw(
             let root = sandbox_for(state)?
                 .resolve(base)
                 .map_err(|error| error.to_string())?;
+            // Cache par arguments + mtime/naissance du dossier racine ; les
+            // outils mutants vident le cache et un TTL court couvre le reste.
+            let cache_key = format!("grep_search:{}:{arguments}", root.display());
+            let fingerprint = {
+                use std::collections::hash_map::DefaultHasher;
+                use std::hash::{Hash, Hasher};
+                let mut hasher = DefaultHasher::new();
+                arguments_hash(arguments).hash(&mut hasher);
+                path_mtime_ns(&root).hash(&mut hasher);
+                hasher.finish()
+            };
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
             let mut results = Vec::new();
             grep_files(&root, &root, &regex, &mut results, 0);
-            if results.is_empty() {
+            let text = if results.is_empty() {
                 "Aucun résultat.".to_string()
             } else {
                 results.join("\n")
-            }
+            };
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "code_index" => {
             let root_arg = arguments
@@ -861,10 +985,22 @@ async fn execute_raw(
         }
         "list_directory" => {
             let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
-            let entries = sandbox_for(state)?
-                .list_dir(path)
-                .map_err(|error| error.to_string())?;
-            entries
+            let sandbox = sandbox_for(state)?;
+            let resolved = sandbox.resolve(path).map_err(|error| error.to_string())?;
+            let cache_key = format!("list_directory:{}:{arguments}", resolved.display());
+            let fingerprint = {
+                use std::collections::hash_map::DefaultHasher;
+                use std::hash::{Hash, Hasher};
+                let mut hasher = DefaultHasher::new();
+                resolved.to_string_lossy().hash(&mut hasher);
+                path_mtime_ns(&resolved).hash(&mut hasher);
+                hasher.finish()
+            };
+            if let Some(hit) = cached_tool_result(state, &cache_key, fingerprint, None) {
+                return Ok(hit);
+            }
+            let entries = sandbox.list_dir(path).map_err(|error| error.to_string())?;
+            let text = entries
                 .into_iter()
                 .map(|entry| {
                     format!(
@@ -879,7 +1015,9 @@ async fn execute_raw(
                     )
                 })
                 .collect::<Vec<_>>()
-                .join("\n")
+                .join("\n");
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "write_file" => {
             let path = arguments
@@ -1388,7 +1526,7 @@ async fn execute_raw(
                 .ok()
                 .and_then(|value| value.clone())
                 .ok_or("Modèle actif introuvable pour la consultation.")?;
-            let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
+            let provider = crate::commands_providers::resolve_provider_cached(state, &provider_id)?;
             let memories = if bot.memory_enabled {
                 state
                     .db

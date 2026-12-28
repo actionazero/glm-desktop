@@ -134,6 +134,28 @@ pub trait Provider: Send + Sync {
             .await
     }
 
+    /// Variante sans copie de l'historique ni des outils : les providers
+    /// natifs sérialisent la requête avant de lancer la tâche réseau, de sorte
+    /// que l'`Arc` est relâché dès le retour du flux. Le comportement par
+    /// défaut reste compatible avec les implémentations de test.
+    async fn chat_shared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        self.chat_with_options(
+            model,
+            (*messages).clone(),
+            (*tools).clone(),
+            options,
+            cancel,
+        )
+        .await
+    }
+
     /// Chat en transmettant explicitement les options d'échantillonnage.
     async fn chat_with_options(
         &self,

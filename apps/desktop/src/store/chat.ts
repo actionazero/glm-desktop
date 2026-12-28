@@ -131,7 +131,10 @@ interface ChatState {
   removeAttachment: (attachmentId: string) => Promise<void>;
   pasteImage: () => Promise<void>;
   loadToolCalls: (sessionId: string) => Promise<void>;
-  resolveApproval: (approved: boolean, scope?: "once" | "session" | "persistent") => Promise<void>;
+  resolveApproval: (
+    approved: boolean,
+    scope?: "once" | "session" | "persistent" | "workspace",
+  ) => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;

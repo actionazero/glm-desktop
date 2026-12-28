@@ -525,7 +525,7 @@ pub async fn verify_tracked(
     crate::commands::ensure_budget(&state.db, false)?;
     let (provider, provider_id, model) = match target {
         Some((provider_id, model)) => (
-            crate::commands::resolve_provider(&state.db, provider_id)?,
+            crate::commands_providers::resolve_provider_cached(state, provider_id)?,
             provider_id.to_string(),
             model.trim().to_string(),
         ),
@@ -557,7 +557,7 @@ pub async fn replan_for_mission(
     crate::commands::ensure_budget(&state.db, false)?;
     let (provider, provider_id, model) = match target {
         Some((provider_id, model)) => (
-            crate::commands::resolve_provider(&state.db, provider_id)?,
+            crate::commands_providers::resolve_provider_cached(state, provider_id)?,
             provider_id.to_string(),
             model.trim().to_string(),
         ),
@@ -640,7 +640,7 @@ pub async fn extract_lesson_tracked(
     crate::commands::ensure_budget(&state.db, false)?;
     let (provider, provider_id, model) = match target {
         Some((provider_id, model)) => (
-            crate::commands::resolve_provider(&state.db, provider_id)?,
+            crate::commands_providers::resolve_provider_cached(state, provider_id)?,
             provider_id.to_string(),
             model.trim().to_string(),
         ),

@@ -80,6 +80,8 @@ impl Backend for MockBackend {
                         usage: Usage {
                             prompt_tokens: 11,
                             eval_tokens: 5,
+                            cached_tokens: 0,
+                            cache_creation_tokens: 0,
                         },
                         stopped: false,
                     });
@@ -105,6 +107,8 @@ impl Backend for MockBackend {
                     usage: Usage {
                         prompt_tokens: 7,
                         eval_tokens: 3,
+                        cached_tokens: 0,
+                        cache_creation_tokens: 0,
                     },
                     stopped: false,
                 });

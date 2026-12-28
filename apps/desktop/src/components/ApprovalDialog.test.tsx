@@ -130,6 +130,46 @@ describe("ApprovalDialog — Toujours autoriser", () => {
     ).toBeTruthy();
   });
 
+  it("regroupe plusieurs appels et propose le dossier pour cette session", () => {
+    useChatStore.setState({
+      approval: approval({
+        callId: "group-1",
+        name: "2 outils",
+        calls: [
+          {
+            callId: "c1",
+            name: "write_file",
+            arguments: { path: "src/a.ts", content: "x" },
+            security: null,
+            securityReason: null,
+          },
+          {
+            callId: "c2",
+            name: "edit_file",
+            arguments: { path: "src/b.ts", old_string: "a", new_string: "b" },
+            security: null,
+            securityReason: null,
+          },
+        ],
+        workspaceApprovable: true,
+        workspaceRoot: "/home/azero/Projet",
+      }),
+    });
+    render(<ApprovalDialog />);
+    expect(screen.getByTestId("approval-group")).toBeTruthy();
+    expect(screen.getByText("2 outils à approuver")).toBeTruthy();
+    expect(screen.getByText("write_file")).toBeTruthy();
+    expect(screen.getByText("edit_file")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Modifications du dossier pour cette session/ }),
+    );
+    expect(invoke).toHaveBeenCalledWith("resolve_tool_approval", {
+      callId: "group-1",
+      approved: true,
+      scope: "workspace",
+    });
+  });
+
   it("masque le bouton quand l'option est désactivée", () => {
     useChatStore.setState({
       approval: approval({ alwaysAllowEnabled: false }),

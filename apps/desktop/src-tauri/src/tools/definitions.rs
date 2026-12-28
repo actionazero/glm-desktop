@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
+fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
     let mut tools = vec![
         ToolSpec {
             definition: ToolDefinition {
@@ -1102,4 +1102,89 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
     }
 
     tools
+}
+
+/// Registre d'outils fraîchement construit (tests, commandes d'inspection).
+#[cfg(test)]
+pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
+    build_definitions(state)
+}
+
+fn skills_metadata_fingerprint(hasher: &mut std::collections::hash_map::DefaultHasher) {
+    use std::hash::Hash;
+    let root = crate::skills::skills_root();
+    let mut entries: Vec<(std::path::PathBuf, u64, i128)> = Vec::new();
+    if let Ok(read) = std::fs::read_dir(&root) {
+        for entry in read.flatten() {
+            let file = entry.path().join("SKILL.md");
+            if let Ok(metadata) = std::fs::metadata(&file) {
+                let modified = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|duration| duration.as_nanos() as i128)
+                    .unwrap_or(0);
+                entries.push((file, metadata.len(), modified));
+            }
+        }
+    }
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    for (path, length, modified) in entries {
+        path.hash(hasher);
+        length.hash(hasher);
+        modified.hash(hasher);
+    }
+}
+
+/// Empreinte bon marché du registre : métadonnées des compétences sur disque,
+/// outils MCP connectés et connecteurs actifs. Les outils intégrés sont fixes.
+fn definitions_fingerprint(state: &AppState) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    "glm-tools-v2".hash(&mut hasher);
+    skills_metadata_fingerprint(&mut hasher);
+    let mut servers = state.mcp.tools();
+    servers.sort_by(|left, right| left.0.cmp(&right.0));
+    for (id, tools) in servers {
+        id.hash(&mut hasher);
+        for tool in tools {
+            tool.name.hash(&mut hasher);
+            tool.description.hash(&mut hasher);
+            serde_json::to_string(&tool.input_schema)
+                .unwrap_or_default()
+                .hash(&mut hasher);
+            serde_json::to_string(&tool.annotations)
+                .unwrap_or_default()
+                .hash(&mut hasher);
+        }
+    }
+    let mut connections = state.connections.tool_specs();
+    connections.sort_by(|left, right| {
+        (left.0.as_str(), left.1.as_str()).cmp(&(right.0.as_str(), right.1.as_str()))
+    });
+    for (id, capability) in connections {
+        id.as_str().hash(&mut hasher);
+        capability.as_str().hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Registre d'outils partagé en cache : évite de reconstruire les schémas
+/// JSON, les outils MCP et les compétences à chaque message, à chaque tour du
+/// Task Engine et à chaque consultation. L'empreinte invalide le cache dès
+/// qu'un serveur MCP, un connecteur ou une compétence change.
+pub fn cached_definitions(state: &AppState) -> std::sync::Arc<Vec<ToolSpec>> {
+    let fingerprint = definitions_fingerprint(state);
+    if let Ok(cache) = state.tool_definitions_cache.lock() {
+        if let Some((cached, definitions)) = cache.as_ref() {
+            if *cached == fingerprint {
+                return definitions.clone();
+            }
+        }
+    }
+    let definitions = std::sync::Arc::new(build_definitions(state));
+    if let Ok(mut cache) = state.tool_definitions_cache.lock() {
+        *cache = Some((fingerprint, definitions.clone()));
+    }
+    definitions
 }

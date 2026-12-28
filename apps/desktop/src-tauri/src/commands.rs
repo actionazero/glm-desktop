@@ -62,12 +62,13 @@ fn clean_model(model: &str) -> Result<String, String> {
 }
 
 async fn conversation_with_summary(
-    db: &glm_memory::Db,
+    state: &AppState,
     session_id: &str,
     context_length: Option<u32>,
 ) -> Result<(Vec<LlmMessage>, Vec<UserMemory>, Vec<RagSource>), String> {
+    let db = state.db.as_ref();
     let (static_prompt, dynamic_context, injected, rag_sources) =
-        system_prompt_parts_async(db, session_id).await?;
+        system_prompt_parts_async(state, session_id).await?;
     let summary = db.get_session_summary(session_id).map_err(failure)?;
     let margin = db
         .get_setting("agent.contextMargin")
@@ -143,9 +144,10 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
 /// mémoire et auto-RAG sont lancées en parallèle pour ne pas retarder le
 /// premier token.
 async fn system_prompt_parts_async(
-    db: &glm_memory::Db,
+    state: &AppState,
     session_id: &str,
 ) -> Result<(String, String, Vec<UserMemory>, Vec<RagSource>), String> {
+    let db = state.db.as_ref();
     let query = last_user_content(db, session_id);
     let recall = should_inject_user_memory(db);
     let auto_rag = crate::documents::auto_rag_enabled(db);
@@ -165,7 +167,7 @@ async fn system_prompt_parts_async(
         }
     };
     let (memories, (auto_rag_block, rag_sources)) = tokio::join!(memory_future, rag_future);
-    let static_prompt = build_static_system_prompt(db, session_id)?;
+    let static_prompt = static_system_prompt_cached(state, session_id)?;
     let auto_rag_opt = (!auto_rag_block.is_empty()).then_some(auto_rag_block.as_str());
     let dynamic_context = build_dynamic_context(db, session_id, &memories, auto_rag_opt)?;
     Ok((static_prompt, dynamic_context, memories, rag_sources))
@@ -193,6 +195,103 @@ fn last_user_content(db: &glm_memory::Db, session_id: &str) -> String {
                 .map(|message| message.content)
         })
         .unwrap_or_default()
+}
+
+/// Empreinte des entrées du prompt statique : bot(s), réglages d'effort et de
+/// routage, dossier de travail et métadonnées des fichiers d'instructions du
+/// projet (mtime + taille). Toute modification invalide le cache sans lecture
+/// complète de `AGENTS.md`.
+fn static_prompt_fingerprint(db: &glm_memory::Db, session_id: &str) -> Result<u64, String> {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    "glm-static-prompt-v1".hash(&mut hasher);
+    let session = db.require_session(session_id).map_err(failure)?;
+    session.bot_id.hash(&mut hasher);
+    if let Some(bot) = db.get_bot(&session.bot_id).map_err(failure)? {
+        bot.id.hash(&mut hasher);
+        bot.persona.hash(&mut hasher);
+        bot.tools.hash(&mut hasher);
+        bot.status.hash(&mut hasher);
+        bot.updated_at.hash(&mut hasher);
+    }
+    let mut bots = db.list_bots().map_err(failure)?;
+    bots.sort_by(|left, right| left.id.cmp(&right.id));
+    for bot in bots {
+        bot.id.hash(&mut hasher);
+        bot.name.hash(&mut hasher);
+        bot.status.hash(&mut hasher);
+        bot.persona.hash(&mut hasher);
+        bot.updated_at.hash(&mut hasher);
+    }
+    for key in [
+        "agent.effort",
+        crate::tool_router::SETTING_KEY,
+        crate::commands_settings::WORKING_DIR_KEY,
+    ] {
+        key.hash(&mut hasher);
+        db.get_setting(key)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .hash(&mut hasher);
+    }
+    std::env::var("GLM_DISABLE_TOOL_ROUTER")
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    let cwd = db
+        .get_setting(crate::commands_settings::WORKING_DIR_KEY)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    cwd.hash(&mut hasher);
+    if let Some(directory) = cwd {
+        for relative in [
+            crate::project_instructions::GLM_RELATIVE_PATH,
+            crate::project_instructions::ROOT_RELATIVE_PATH,
+        ] {
+            let path = std::path::Path::new(&directory).join(relative);
+            relative.hash(&mut hasher);
+            match std::fs::metadata(&path) {
+                Ok(metadata) => {
+                    metadata.len().hash(&mut hasher);
+                    let modified = metadata
+                        .modified()
+                        .ok()
+                        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|duration| duration.as_nanos() as i128)
+                        .unwrap_or(0);
+                    modified.hash(&mut hasher);
+                }
+                Err(_) => 0u64.hash(&mut hasher),
+            }
+        }
+    }
+    Ok(hasher.finish())
+}
+
+/// Prompt statique mis en cache par session et validé par empreinte.
+fn static_system_prompt_cached(state: &AppState, session_id: &str) -> Result<String, String> {
+    let fingerprint = static_prompt_fingerprint(&state.db, session_id)?;
+    if let Ok(cache) = state.static_prompt_cache.lock() {
+        if let Some((cached, prompt)) = cache.get(session_id) {
+            if *cached == fingerprint {
+                return Ok((**prompt).clone());
+            }
+        }
+    }
+    let prompt = build_static_system_prompt(&state.db, session_id)?;
+    if let Ok(mut cache) = state.static_prompt_cache.lock() {
+        if cache.len() >= 128 && !cache.contains_key(session_id) {
+            cache.clear();
+        }
+        cache.insert(
+            session_id.to_string(),
+            (fingerprint, Arc::new(prompt.clone())),
+        );
+    }
+    Ok(prompt)
 }
 
 /// Préfixe système stable : persona, consignes agentiques, instructions du
@@ -943,7 +1042,7 @@ pub async fn send_message(
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
     let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
-    let provider = resolve_provider(&state.db, &target_provider_id)?;
+    let provider = crate::commands_providers::resolve_provider_cached(&state, &target_provider_id)?;
 
     if session.title == DEFAULT_SESSION_TITLE {
         let title = derive_title(&content);
@@ -981,7 +1080,7 @@ pub async fn send_message(
     }
 
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id, context_length).await?;
+        conversation_with_summary(&state, &session_id, context_length).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
 
@@ -1042,7 +1141,7 @@ pub async fn regenerate(
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
     let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
-    let provider = resolve_provider(&state.db, &target_provider_id)?;
+    let provider = crate::commands_providers::resolve_provider_cached(&state, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -1060,7 +1159,7 @@ pub async fn regenerate(
         .map_err(failure)?;
 
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id, context_length).await?;
+        conversation_with_summary(&state, &session_id, context_length).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
@@ -1113,7 +1212,7 @@ pub async fn resume_generation(
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
     let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
-    let provider = resolve_provider(&state.db, &target_provider_id)?;
+    let provider = crate::commands_providers::resolve_provider_cached(&state, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -1126,7 +1225,7 @@ pub async fn resume_generation(
 
     cancel_generation(&state, &session_id);
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id, context_length).await?;
+        conversation_with_summary(&state, &session_id, context_length).await?;
     conversation.push(glm_llm::Message::user(format!(
         "Reprise après checkpoint. Voici le résumé de l'exécution précédente :\n\n{}\n\n\
          Tu disposes d'un nouveau budget d'itérations. Continue la tâche à partir de la \
@@ -1193,7 +1292,7 @@ pub async fn edit_message(
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
     let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
-    let provider = resolve_provider(&state.db, &target_provider_id)?;
+    let provider = crate::commands_providers::resolve_provider_cached(&state, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -1223,7 +1322,7 @@ pub async fn edit_message(
         .map_err(failure)?;
 
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id, context_length).await?;
+        conversation_with_summary(&state, &session_id, context_length).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
@@ -1951,24 +2050,53 @@ pub fn resolve_tool_approval(
     match pending {
         Some(pending) => {
             if approved {
-                if let Some(scope) = scope.as_deref() {
-                    if matches!(scope, "session" | "persistent")
-                        && crate::approvals::always_allow_enabled(&state)
-                        && !crate::approvals::tool_blacklisted_by_name(&state, &pending.tool_name)
-                        && !crate::approvals::is_connection_write(&state, &pending.tool_name)
-                    {
-                        if let Err(error) =
-                            crate::approvals::store_approval(&state, &pending.tool_name, scope)
-                        {
-                            eprintln!("approbation non enregistrée : {error}");
+                match scope.as_deref() {
+                    Some(scope @ ("session" | "persistent")) => {
+                        if crate::approvals::always_allow_enabled(&state) {
+                            for tool_name in &pending.tool_names {
+                                if crate::approvals::tool_blacklisted_by_name(&state, tool_name)
+                                    || crate::approvals::is_connection_write(&state, tool_name)
+                                {
+                                    continue;
+                                }
+                                if let Err(error) =
+                                    crate::approvals::store_approval(&state, tool_name, scope)
+                                {
+                                    eprintln!("approbation non enregistrée : {error}");
+                                }
+                            }
                         }
                     }
+                    Some("workspace") => {
+                        if let Some(root) = pending.workspace_root.as_deref() {
+                            if let Err(error) = crate::approvals::store_workspace_approval(
+                                &state,
+                                &pending.session_id,
+                                root,
+                            ) {
+                                eprintln!("approbation de dossier non enregistrée : {error}");
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             let _ = pending.sender.send(approved);
             Ok(())
         }
         None => Err("Demande d'approbation introuvable.".into()),
+    }
+}
+
+/// Dernières métriques de performance du tour de chat (`perf.lastTurn`).
+#[tauri::command(async)]
+pub fn perf_last_turn(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+    let raw = state.db.get_setting("perf.lastTurn").map_err(failure)?;
+    match raw {
+        Some(raw) if !raw.trim().is_empty() => serde_json::from_str::<serde_json::Value>(&raw)
+            .map(Some)
+            .map_err(failure),
+        _ => Ok(None),
     }
 }
 

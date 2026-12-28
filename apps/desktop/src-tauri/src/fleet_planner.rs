@@ -844,7 +844,7 @@ pub async fn resolve_planner_target(
             .filter(|(provider, _)| provider == &provider_id)
             .map(|(_, model)| model.clone())
     });
-    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    let provider = crate::commands_providers::resolve_provider_cached(state, &provider_id).ok()?;
     if model.is_none() {
         model = pick_default_chat_model(&provider.list_models().await.ok()?);
     }
@@ -861,7 +861,7 @@ pub async fn resolve_active_target(
         .lock()
         .ok()
         .and_then(|value| value.clone())?;
-    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    let provider = crate::commands_providers::resolve_provider_cached(state, &provider_id).ok()?;
     Some((provider, provider_id, model))
 }
 

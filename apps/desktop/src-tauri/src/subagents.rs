@@ -425,15 +425,19 @@ pub(crate) const TASK_CORE_TOOLS: &[&str] = &[
 pub(crate) fn allowed_definitions(
     state: &AppState,
     tools: Option<&[String]>,
-) -> Vec<crate::tools::ToolSpec> {
-    crate::tools::definitions(state)
-        .into_iter()
-        .filter(|spec| !nested_delegation_tool(&spec.definition.name))
-        .filter(|spec| match tools {
-            Some(list) => crate::tools::tool_allowed_for_profile(list, &spec.definition.name),
-            None => TASK_CORE_TOOLS.contains(&spec.definition.name.as_str()),
-        })
-        .collect()
+) -> Arc<Vec<crate::tools::ToolSpec>> {
+    let registry = crate::tools::cached_definitions(state);
+    Arc::new(
+        registry
+            .iter()
+            .filter(|spec| !nested_delegation_tool(&spec.definition.name))
+            .filter(|spec| match tools {
+                Some(list) => crate::tools::tool_allowed_for_profile(list, &spec.definition.name),
+                None => TASK_CORE_TOOLS.contains(&spec.definition.name.as_str()),
+            })
+            .cloned()
+            .collect(),
+    )
 }
 
 fn resolve_target(
@@ -618,7 +622,7 @@ impl SubagentManager {
         }
 
         let (provider_id, model) = resolve_target(&state, &role, target.as_ref())?;
-        let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
+        let provider = crate::commands_providers::resolve_provider_cached(&state, &provider_id)?;
         let budget = role
             .max_iterations
             .map(|value| value as usize)
@@ -774,7 +778,7 @@ async fn run<R: Runtime>(
     role_prompt: Option<String>,
     sampling: SamplingOptions,
     allowed_tools: Option<Vec<String>>,
-    definitions: Vec<crate::tools::ToolSpec>,
+    definitions: Arc<Vec<crate::tools::ToolSpec>>,
     cancel: CancellationToken,
 ) {
     update(&manager, &app, &state.db, &id, |view| {
@@ -793,7 +797,16 @@ async fn run<R: Runtime>(
         Some(profile) => format!("{profile}\n\n{base_prompt}"),
         None => base_prompt,
     };
-    let mut conversation = vec![Message::system(system_prompt), Message::user(task.clone())];
+    let mut conversation = Arc::new(vec![
+        Message::system(system_prompt),
+        Message::user(task.clone()),
+    ]);
+    let tool_definitions: Arc<Vec<glm_llm::ToolDefinition>> = Arc::new(
+        definitions
+            .iter()
+            .map(|spec| spec.definition.clone())
+            .collect(),
+    );
     let mut output = String::new();
     let mut reasoning = String::new();
     let mut logs: Vec<SubagentLog> = Vec::new();
@@ -849,11 +862,7 @@ async fn run<R: Runtime>(
                 view.active_tool = None;
             })
             .await;
-            let tool_definitions: Vec<glm_llm::ToolDefinition> = definitions
-                .iter()
-                .map(|spec| spec.definition.clone())
-                .collect();
-            let mut receiver = match engine.chat(&conversation, tool_definitions).await {
+            let mut receiver = match engine.chat(&conversation, tool_definitions.clone()).await {
                 Ok(receiver) => receiver,
                 Err(failure) => {
                     failed = true;
@@ -912,6 +921,11 @@ async fn run<R: Runtime>(
                             usage.prompt_tokens.saturating_add(step_usage.prompt_tokens);
                         usage.eval_tokens =
                             usage.eval_tokens.saturating_add(step_usage.eval_tokens);
+                        usage.cached_tokens =
+                            usage.cached_tokens.saturating_add(step_usage.cached_tokens);
+                        usage.cache_creation_tokens = usage
+                            .cache_creation_tokens
+                            .saturating_add(step_usage.cache_creation_tokens);
                         cost_usd = crate::commands_providers::estimate_cost(
                             &model,
                             usage.prompt_tokens,
@@ -979,7 +993,8 @@ async fn run<R: Runtime>(
             } else {
                 HashMap::new()
             };
-            conversation.push(Message::assistant_tool_calls(iteration_text, calls.clone()));
+            Arc::make_mut(&mut conversation)
+                .push(Message::assistant_tool_calls(iteration_text, calls.clone()));
             for call in calls {
                 let allowed = allowed_tools
                     .as_deref()
@@ -1057,10 +1072,21 @@ async fn run<R: Runtime>(
                                 )
                                 .await
                             } else {
-                                let scope = if destructive {
+                                let scope = if destructive
+                                    || verdict.as_ref().is_some_and(|value| value.escalated)
+                                {
                                     None
                                 } else {
-                                    crate::approvals::auto_scope(&state, spec)
+                                    let parent_session = view_parent(&manager, &id).await;
+                                    crate::approvals::auto_scope(&state, spec).or_else(|| {
+                                        crate::approvals::workspace_scope(
+                                            &state,
+                                            &parent_session,
+                                            &call,
+                                            spec,
+                                            verdict.as_ref(),
+                                        )
+                                    })
                                 };
                                 match scope {
                                     Some(_) => {
@@ -1170,9 +1196,9 @@ async fn run<R: Runtime>(
                 .await;
                 let context_result: String =
                     result.chars().take(SUBAGENT_TOOL_RESULT_CHARS).collect();
-                conversation.push(Message::tool_result(&call, context_result));
+                Arc::make_mut(&mut conversation).push(Message::tool_result(&call, context_result));
                 compact_subagent_observations(
-                    &mut conversation,
+                    Arc::make_mut(&mut conversation).as_mut_slice(),
                     SUBAGENT_KEEP_RECENT_RESULTS,
                     SUBAGENT_OLD_RESULT_CHARS,
                 );
@@ -1192,7 +1218,7 @@ async fn run<R: Runtime>(
                 view.active_tool = None;
             })
             .await;
-            conversation.push(Message::user(format!(
+            Arc::make_mut(&mut conversation).push(Message::user(format!(
                 "La tentative précédente a échoué avec l'erreur suivante : {message}. \
                  Analyse l'erreur, corrige ta démarche et termine la mission."
             )));
@@ -1232,6 +1258,12 @@ async fn run<R: Runtime>(
                 .prompt_tokens
                 .saturating_add(final_usage.prompt_tokens);
             usage.eval_tokens = usage.eval_tokens.saturating_add(final_usage.eval_tokens);
+            usage.cached_tokens = usage
+                .cached_tokens
+                .saturating_add(final_usage.cached_tokens);
+            usage.cache_creation_tokens = usage
+                .cache_creation_tokens
+                .saturating_add(final_usage.cache_creation_tokens);
             cost_usd = crate::commands_providers::estimate_cost(
                 &model,
                 usage.prompt_tokens,
@@ -1342,18 +1374,18 @@ fn compact_subagent_observations(
 async fn synthesize_subagent_report(
     provider: &dyn Provider,
     model: &str,
-    conversation: &[Message],
+    conversation: &Arc<Vec<Message>>,
     instruction: &str,
     sampling: &SamplingOptions,
     cancel: &CancellationToken,
 ) -> Option<(String, String, Usage)> {
-    let mut final_conversation = conversation.to_vec();
+    let mut final_conversation = (**conversation).clone();
     final_conversation.push(Message::user(instruction.to_string()));
-    let mut receiver = crate::resilience::retry_llm_chat(
+    let mut receiver = crate::resilience::retry_llm_chat_shared(
         provider,
         model,
-        final_conversation,
-        Vec::new(),
+        Arc::new(final_conversation),
+        Arc::new(Vec::new()),
         sampling.clone(),
         cancel.clone(),
         &crate::resilience::TokioClock,
@@ -1370,6 +1402,10 @@ async fn synthesize_subagent_report(
             ChatEvent::Done { usage: step, .. } => {
                 usage.prompt_tokens = usage.prompt_tokens.saturating_add(step.prompt_tokens);
                 usage.eval_tokens = usage.eval_tokens.saturating_add(step.eval_tokens);
+                usage.cached_tokens = usage.cached_tokens.saturating_add(step.cached_tokens);
+                usage.cache_creation_tokens = usage
+                    .cache_creation_tokens
+                    .saturating_add(step.cache_creation_tokens);
                 break;
             }
             ChatEvent::Error { .. } => return None,
@@ -1603,8 +1639,8 @@ mod tests {
             .expect("lecture")
             .expect("relecteur");
         let names: Vec<String> = allowed_definitions(&state, Some(&reader.tools))
-            .into_iter()
-            .map(|spec| spec.definition.name)
+            .iter()
+            .map(|spec| spec.definition.name.clone())
             .collect();
         assert!(!names.iter().any(|name| name == "write_file"));
         assert!(!names.iter().any(|name| name == "run_command"));
@@ -1656,6 +1692,8 @@ mod tests {
                 usage: Usage {
                     prompt_tokens: 10,
                     eval_tokens: 5,
+                    cached_tokens: 0,
+                    cache_creation_tokens: 0,
                 },
                 stopped: false,
             });
@@ -1817,6 +1855,8 @@ mod tests {
                     usage: Usage {
                         prompt_tokens: 7,
                         eval_tokens: 3,
+                        cached_tokens: 0,
+                        cache_creation_tokens: 0,
                     },
                     stopped: false,
                 });
@@ -1830,6 +1870,8 @@ mod tests {
                     usage: Usage {
                         prompt_tokens: 10,
                         eval_tokens: 5,
+                        cached_tokens: 0,
+                        cache_creation_tokens: 0,
                     },
                     stopped: false,
                 });
@@ -2336,6 +2378,8 @@ mod tests {
                 usage: Usage {
                     prompt_tokens: 10,
                     eval_tokens: 5,
+                    cached_tokens: 0,
+                    cache_creation_tokens: 0,
                 },
                 stopped: false,
             });
@@ -2383,7 +2427,7 @@ mod tests {
             None,
             SamplingOptions::default(),
             None,
-            Vec::new(),
+            Arc::new(Vec::new()),
             CancellationToken::new(),
         )
         .await;
@@ -2424,7 +2468,7 @@ mod tests {
             None,
             SamplingOptions::default(),
             None,
-            Vec::new(),
+            Arc::new(Vec::new()),
             CancellationToken::new(),
         )
         .await;

@@ -76,6 +76,23 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command: string) => {
     if (command === "support_report") return report;
+    if (command === "perf_last_turn")
+      return {
+        totalMs: 2400,
+        prepMs: 12,
+        keyringMs: 0,
+        approvalMs: 350,
+        firstTokenMs: 480,
+        llmMs: 1500,
+        toolsMs: 420,
+        llmCalls: 3,
+        contextTokens: 12000,
+        promptTokens: 15400,
+        evalTokens: 2100,
+        cachedTokens: 9200,
+        cacheCreationTokens: 1800,
+        iterations: 2,
+      };
     if (command === "documents_reindex") return { documents: [{ id: "d1" }], failed: [] };
     if (command === "save_text_file") return "/home/azero/support.md";
     return undefined;
@@ -94,6 +111,16 @@ describe("Doctor — rapport de support", () => {
     fireEvent.click(screen.getByRole("button", { name: /Copier le rapport/ }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(report.markdown));
     expect(await screen.findByText(/Rapport de support copié/)).toBeTruthy();
+  });
+
+  it("affiche les métriques de performance du dernier tour", async () => {
+    render(<DoctorDialog />);
+    const performance = await screen.findByTestId("doctor-performance");
+    expect(screen.getByText("Performance du dernier tour")).toBeTruthy();
+    expect(performance.textContent).toContain("Premier token");
+    expect(performance.textContent).toContain("480 ms");
+    expect(performance.textContent).toContain("9200");
+    expect(performance.textContent).toContain("350 ms");
   });
 
   it("exporte le rapport et relance la réindexation des documents", async () => {

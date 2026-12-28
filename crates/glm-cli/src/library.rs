@@ -532,6 +532,8 @@ mod tests {
                 usage: Usage {
                     prompt_tokens: 4,
                     eval_tokens: 2,
+                    cached_tokens: 0,
+                    cache_creation_tokens: 0,
                 },
                 stopped: false,
             });

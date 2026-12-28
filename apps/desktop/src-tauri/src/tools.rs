@@ -48,6 +48,8 @@ mod execute;
 mod git;
 mod patch;
 mod test_runner;
+pub use definitions::cached_definitions;
+#[cfg(test)]
 pub use definitions::definitions;
 #[cfg(test)]
 pub(crate) use execute::finalize_tool_execution;
@@ -645,7 +647,7 @@ fn vision_target(state: &AppState) -> Option<(String, String)> {
 async fn describe_screenshot(state: &AppState, bytes: &[u8]) -> Option<String> {
     use base64::Engine;
     let (provider_id, model) = vision_target(state)?;
-    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    let provider = crate::commands_providers::resolve_provider_cached(state, &provider_id).ok()?;
     let provider = crate::llm_meter::metered_provider(
         provider,
         state.db.clone(),
@@ -685,6 +687,26 @@ async fn describe_screenshot(state: &AppState, bytes: &[u8]) -> Option<String> {
     } else {
         Some(description)
     }
+}
+
+/// Racine canonique du dossier de travail explicite (worktree de sous-agent
+/// ou dossier configuré). Contrairement à `working_directory`, aucun repli sur
+/// HOME : l'approbation « modifications du dossier » ne couvre jamais tout le
+/// répertoire personnel.
+pub(crate) fn workspace_root(state: &AppState) -> Option<PathBuf> {
+    let raw = if let Some(worktree) = task_worktree() {
+        worktree
+    } else {
+        state
+            .db
+            .get_setting(crate::commands_settings::WORKING_DIR_KEY)
+            .ok()
+            .flatten()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())?
+    };
+    let canonical = std::fs::canonicalize(&raw).ok()?;
+    canonical.is_dir().then_some(canonical)
 }
 
 fn working_directory(state: &AppState) -> Option<String> {

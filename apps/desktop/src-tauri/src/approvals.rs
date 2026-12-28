@@ -1,6 +1,7 @@
 //! Approbations « Toujours autoriser » : portées, liste noire et mode confiance.
 
 use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -53,7 +54,16 @@ fn is_read_only(name: &str) -> bool {
     matches!(
         name,
         "read_file"
+            | "read_file_range"
             | "list_directory"
+            | "list_files"
+            | "find_file"
+            | "directory_tree"
+            | "count_lines"
+            | "grep_search"
+            | "git_status"
+            | "git_diff"
+            | "git_log"
             | "web_search"
             | "screenshot"
             | "rag_search"
@@ -173,7 +183,7 @@ pub fn is_blacklisted(state: &AppState, spec: &ToolSpec) -> bool {
 
 /// Liste noire par nom, utilisée par la commande de résolution.
 pub fn tool_blacklisted_by_name(state: &AppState, name: &str) -> bool {
-    crate::tools::definitions(state)
+    crate::tools::cached_definitions(state)
         .iter()
         .find(|spec| spec.definition.name == name)
         .map(|spec| is_blacklisted(state, spec))
@@ -247,6 +257,134 @@ pub fn auto_scope(state: &AppState, spec: &ToolSpec) -> Option<&'static str> {
     }
 }
 
+/// Résout un chemin cible sous la racine du dossier de travail, même si le
+/// fichier n'existe pas encore (canonicalisation du parent le plus proche).
+fn resolve_under_workspace(root: &Path, raw: &str) -> Option<PathBuf> {
+    let candidate = Path::new(raw);
+    if candidate
+        .components()
+        .any(|component| matches!(component, Component::ParentDir))
+    {
+        return None;
+    }
+    let joined = if candidate.is_absolute() {
+        candidate.to_path_buf()
+    } else {
+        root.join(candidate)
+    };
+    if joined.exists() {
+        let canonical = std::fs::canonicalize(&joined).ok()?;
+        return canonical.starts_with(root).then_some(canonical);
+    }
+    let mut existing = joined.as_path();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        tail.push(existing.file_name()?.to_os_string());
+        existing = existing.parent()?;
+        if tail.len() > 64 {
+            return None;
+        }
+    }
+    let mut resolved = std::fs::canonicalize(existing).ok()?;
+    if !resolved.starts_with(root) {
+        return None;
+    }
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    resolved.starts_with(root).then_some(resolved)
+}
+
+/// Racine du dossier de travail éligible à l'approbation groupée « modifier
+/// les fichiers du dossier pour cette session ». Réservé aux écritures de
+/// fichiers simples (`write_file`, `edit_file`, `append_file`), hors secrets,
+/// hors liste noire explicite, hors MCP/connecteurs et hors opérations
+/// destructrices ou privilégiées. Le shell, les suppressions et les chemins
+/// hors dossier restent toujours soumis à confirmation individuelle.
+pub fn workspace_write_root(
+    state: &AppState,
+    call: &glm_llm::ToolCall,
+    spec: &ToolSpec,
+    verdict: Option<&glm_tools::security::SecurityVerdict>,
+) -> Option<String> {
+    let name = spec.definition.name.as_str();
+    if !matches!(name, "write_file" | "edit_file" | "append_file") {
+        return None;
+    }
+    if spec.mcp.is_some() || spec.connection.is_some() {
+        return None;
+    }
+    if let Some(verdict) = verdict {
+        if verdict.escalated
+            || matches!(
+                verdict.class,
+                glm_tools::security::SecurityClass::Destructive
+                    | glm_tools::security::SecurityClass::Blocked
+                    | glm_tools::security::SecurityClass::Privileged
+            )
+        {
+            return None;
+        }
+    }
+    if state.db.get_tool_blacklist_override(name).ok().flatten() == Some(true) {
+        return None;
+    }
+    let raw = call
+        .arguments
+        .get("path")
+        .and_then(|value| value.as_str())?
+        .trim();
+    if raw.is_empty() || glm_tools::security::is_sensitive_path(raw) {
+        return None;
+    }
+    let root = crate::tools::workspace_root(state)?;
+    let resolved = resolve_under_workspace(&root, raw)?;
+    let filename = resolved.file_name()?.to_string_lossy();
+    if glm_tools::security::is_sensitive_path(&filename) {
+        return None;
+    }
+    Some(root.to_string_lossy().into_owned())
+}
+
+/// Portée `workspace` active pour une écriture dans le dossier approuvé pour
+/// cette session de conversation.
+pub fn workspace_scope(
+    state: &AppState,
+    session_id: &str,
+    call: &glm_llm::ToolCall,
+    spec: &ToolSpec,
+    verdict: Option<&glm_tools::security::SecurityVerdict>,
+) -> Option<&'static str> {
+    let root = workspace_write_root(state, call, spec, verdict)?;
+    let approved = state
+        .approval_workspace
+        .lock()
+        .ok()
+        .and_then(|entries| entries.get(session_id).cloned())?;
+    (approved == root).then_some("workspace")
+}
+
+/// Mémorise l'approbation « modifications du dossier » pour une session.
+pub fn store_workspace_approval(
+    state: &AppState,
+    session_id: &str,
+    root: &str,
+) -> Result<(), String> {
+    let mut entries = state
+        .approval_workspace
+        .lock()
+        .map_err(|error| error.to_string())?;
+    entries.insert(session_id.to_string(), root.to_string());
+    Ok(())
+}
+
+/// Révoque toutes les approbations de dossier (révocation globale).
+pub fn revoke_workspace_approvals(state: &AppState) {
+    if let Ok(mut entries) = state.approval_workspace.lock() {
+        entries.clear();
+    }
+}
+
 /// Enregistre une approbation. `scope` vaut `session` ou `persistent`.
 pub fn store_approval(state: &AppState, tool: &str, scope: &str) -> Result<(), String> {
     match scope {
@@ -276,8 +414,8 @@ pub fn is_connection_write(state: &AppState, tool_name: &str) -> bool {
     if !tool_name.starts_with("connection_") {
         return false;
     }
-    if let Some(capability) = crate::tools::definitions(state)
-        .into_iter()
+    if let Some(capability) = crate::tools::cached_definitions(state)
+        .iter()
         .find(|spec| spec.definition.name == tool_name)
         .and_then(|spec| spec.connection.map(|(_, capability)| capability))
     {
@@ -324,6 +462,7 @@ pub fn revoke_all(state: &AppState) -> Result<(), String> {
     if let Ok(mut entries) = state.approval_session.lock() {
         entries.clear();
     }
+    revoke_workspace_approvals(state);
     state
         .db
         .clear_tool_approvals()
@@ -369,12 +508,12 @@ pub fn view(state: &AppState) -> Result<ApprovalsView, String> {
         .into_iter()
         .collect();
     let mut tools = Vec::new();
-    for spec in crate::tools::definitions(state) {
+    for spec in crate::tools::cached_definitions(state).iter() {
         if !spec.requires_approval {
             continue;
         }
         let name = spec.definition.name.clone();
-        let default_reason = default_blacklist_reason(&spec);
+        let default_reason = default_blacklist_reason(spec);
         let default_blacklisted = default_reason.is_some();
         let (blacklisted, reason) = match overrides.get(&name) {
             Some(value) => (
@@ -659,5 +798,103 @@ mod tests {
         assert_eq!(view(&state).expect("vue").approvals.len(), 2);
         revoke_all(&state).expect("tout révoquer");
         assert!(view(&state).expect("vue").approvals.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+    use glm_llm::{ToolCall, ToolDefinition};
+    use glm_memory::Db;
+    use serde_json::json;
+
+    fn write_spec(name: &str) -> ToolSpec {
+        ToolSpec {
+            definition: ToolDefinition {
+                name: name.into(),
+                description: String::new(),
+                parameters: json!({ "type": "object" }),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        }
+    }
+
+    #[test]
+    fn workspace_scope_only_covers_safe_writes_inside_approved_workspace() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let outside = tempfile::tempdir().expect("hors workspace");
+        let state = AppState::new(Db::open_in_memory().expect("base"));
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                &workspace.path().to_string_lossy(),
+            )
+            .expect("dossier");
+        let write = write_spec("write_file");
+        let call = |name: &str, arguments: serde_json::Value| ToolCall {
+            id: "call-1".into(),
+            name: name.into(),
+            arguments,
+        };
+        let inside = call(
+            "write_file",
+            json!({ "path": "src/notes.txt", "content": "x" }),
+        );
+        let root = workspace_write_root(&state, &inside, &write, None).expect("éligible");
+        let canonical = std::fs::canonicalize(workspace.path()).expect("canonique");
+        assert_eq!(root, canonical.to_string_lossy());
+        assert_eq!(
+            workspace_scope(&state, "session-1", &inside, &write, None),
+            None
+        );
+        store_workspace_approval(&state, "session-1", &root).expect("approbation");
+        assert_eq!(
+            workspace_scope(&state, "session-1", &inside, &write, None),
+            Some("workspace")
+        );
+        // Une autre session n'est pas couverte.
+        assert_eq!(
+            workspace_scope(&state, "session-2", &inside, &write, None),
+            None
+        );
+        // Hors dossier, traversée de répertoire et fichiers sensibles exclus.
+        let outside_path = outside.path().join("x.txt");
+        let escape = call(
+            "write_file",
+            json!({ "path": outside_path.to_string_lossy(), "content": "x" }),
+        );
+        assert_eq!(workspace_write_root(&state, &escape, &write, None), None);
+        let traversal = call("write_file", json!({ "path": "../x.txt", "content": "x" }));
+        assert_eq!(workspace_write_root(&state, &traversal, &write, None), None);
+        let secret = call("write_file", json!({ "path": ".env", "content": "x" }));
+        assert_eq!(workspace_write_root(&state, &secret, &write, None), None);
+        // Shell, suppression et outils MCP/connecteurs ne sont jamais couverts.
+        let shell = call("run_command", json!({ "command": "touch x" }));
+        assert_eq!(
+            workspace_write_root(&state, &shell, &write_spec("run_command"), None),
+            None
+        );
+        let delete = call("delete_file", json!({ "path": "src/notes.txt" }));
+        assert_eq!(
+            workspace_write_root(&state, &delete, &write_spec("delete_file"), None),
+            None
+        );
+        let mut mcp = write_spec("write_file");
+        mcp.mcp = Some(("serveur".into(), "write".into()));
+        assert_eq!(workspace_write_root(&state, &inside, &mcp, None), None);
+        // Une liste noire explicite neutralise l'approbation de dossier.
+        state
+            .db
+            .set_tool_blacklist("write_file", true)
+            .expect("liste noire");
+        assert_eq!(workspace_write_root(&state, &inside, &write, None), None);
+        revoke_all(&state).expect("révocation");
+        assert_eq!(
+            workspace_scope(&state, "session-1", &inside, &write, None),
+            None
+        );
     }
 }

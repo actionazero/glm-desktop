@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   Clock3,
+  FolderOpen,
   Infinity as InfinityIcon,
   ShieldAlert,
   ShieldCheck,
@@ -79,7 +80,17 @@ export function ApprovalDialog() {
   }
 
   const alwaysDisabled = !approval.autoApprovable;
+  const groupedCalls = approval.calls && approval.calls.length > 1 ? approval.calls : null;
   const connectionApproval = approval.name.startsWith("connection_");
+  const workspaceApprovable = Boolean(approval.workspaceApprovable && approval.workspaceRoot);
+  const summarizeArguments = (value: unknown): string => {
+    try {
+      const text = JSON.stringify(value, null, 2);
+      return text.length > 600 ? `${text.slice(0, 600)}\n…` : text;
+    } catch {
+      return String(value);
+    }
+  };
   const connectionArguments =
     approval.arguments && typeof approval.arguments === "object"
       ? (approval.arguments as Record<string, unknown>)
@@ -128,9 +139,13 @@ export function ApprovalDialog() {
 
         <div className="modal-body tool-body">
           <p className="tool-server">
-            <strong>{approval.name}</strong>
+            <strong>
+              {groupedCalls
+                ? t("tools.approvalGroupTitle", { count: groupedCalls.length })
+                : approval.name}
+            </strong>
           </p>
-          <p className="tool-description">{t("tools.approvalIntro")}</p>
+          {!groupedCalls && <p className="tool-description">{t("tools.approvalIntro")}</p>}
           {approval.security && (
             <div className={`approval-security is-${approval.security}`} role="alert">
               <strong>
@@ -156,7 +171,31 @@ export function ApprovalDialog() {
               </span>
             </div>
           )}
-          {connectionApproval ? (
+          {groupedCalls ? (
+            <div className="approval-group" data-testid="approval-group">
+              <p className="tool-description">
+                {t("tools.approvalGroupIntro", { count: groupedCalls.length })}
+              </p>
+              <ul className="approval-group__list">
+                {groupedCalls.map((entry) => (
+                  <li className="approval-group__call" key={entry.callId}>
+                    <div className="approval-group__head">
+                      <strong>{entry.name}</strong>
+                      {entry.security && (
+                        <span className={`approval-chip is-${entry.security}`}>
+                          {entry.security.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <pre>{summarizeArguments(entry.arguments)}</pre>
+                    {entry.securityReason && (
+                      <small className="approval-group__reason">{entry.securityReason}</small>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : connectionApproval ? (
             <div className="approval-preview">
               <strong>{t("tools.connectionPreviewTitle")}</strong>
               {connectionTarget && (
@@ -249,8 +288,24 @@ export function ApprovalDialog() {
                 )}
               </div>
             )}
+            {workspaceApprovable && (
+              <button
+                type="button"
+                className="cta-button approval-workspace"
+                title={t("tools.workspaceHint", { root: approval.workspaceRoot ?? "" })}
+                onClick={() => void resolve(true, "workspace")}
+              >
+                <FolderOpen size={14} strokeWidth={1.7} />
+                {t("tools.workspaceAllow")}
+              </button>
+            )}
           </div>
 
+          {workspaceApprovable && (
+            <p className="approval-note approval-note--workspace">
+              {t("tools.workspaceHint", { root: approval.workspaceRoot ?? "" })}
+            </p>
+          )}
           {connectionApproval ? (
             <p className="approval-note approval-note--warning">
               {t("tools.connectionApprovalNote")}

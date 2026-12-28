@@ -1,6 +1,7 @@
 //! Provider Anthropic : Messages API + SSE.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 use async_trait::async_trait;
@@ -105,20 +106,20 @@ impl Provider for AnthropicProvider {
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
-        let (sender, receiver) = unbounded_channel();
-        let client = self.clone();
-        let model = model.to_string();
-        tokio::spawn(async move {
-            if let Err(error) = client
-                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
-                .await
-            {
-                let _ = sender.send(ChatEvent::Error {
-                    message: error.to_string(),
-                });
-            }
-        });
-        Ok(receiver)
+        let body = anthropic_chat_body(model, &messages, &tools, &options);
+        self.spawn_stream(body, cancel)
+    }
+
+    async fn chat_shared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let body = anthropic_chat_body(model, &messages, &tools, &options);
+        self.spawn_stream(body, cancel)
     }
 
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {
@@ -133,17 +134,25 @@ impl Provider for AnthropicProvider {
 }
 
 impl AnthropicProvider {
-    async fn stream_chat(
+    fn spawn_stream(&self, body: Value, cancel: CancellationToken) -> Result<ChatStream, LlmError> {
+        let (sender, receiver) = unbounded_channel();
+        let client = self.clone();
+        tokio::spawn(async move {
+            if let Err(error) = client.stream_chat_prepared(body, &cancel, &sender).await {
+                let _ = sender.send(ChatEvent::Error {
+                    message: error.to_string(),
+                });
+            }
+        });
+        Ok(receiver)
+    }
+
+    async fn stream_chat_prepared(
         &self,
-        model: &str,
-        messages: &[Message],
-        tools: &[ToolDefinition],
-        options: &SamplingOptions,
+        body: Value,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let body = anthropic_chat_body(model, messages, tools, options);
-
         let response = self
             .request(reqwest::Method::POST, "/messages")?
             .json(&body)
@@ -200,6 +209,18 @@ impl AnthropicProvider {
                                 {
                                     usage.prompt_tokens = tokens as u32;
                                 }
+                                if let Some(tokens) = value
+                                    .pointer("/message/usage/cache_read_input_tokens")
+                                    .and_then(Value::as_u64)
+                                {
+                                    usage.cached_tokens = tokens as u32;
+                                }
+                                if let Some(tokens) = value
+                                    .pointer("/message/usage/cache_creation_input_tokens")
+                                    .and_then(Value::as_u64)
+                                {
+                                    usage.cache_creation_tokens = tokens as u32;
+                                }
                             }
                             "content_block_start" => {
                                 let index = value.get("index").and_then(Value::as_u64).unwrap_or(0);
@@ -236,6 +257,18 @@ impl AnthropicProvider {
                                     .and_then(Value::as_u64)
                                 {
                                     usage.eval_tokens = tokens as u32;
+                                }
+                                if let Some(tokens) = value
+                                    .pointer("/usage/cache_read_input_tokens")
+                                    .and_then(Value::as_u64)
+                                {
+                                    usage.cached_tokens = tokens as u32;
+                                }
+                                if let Some(tokens) = value
+                                    .pointer("/usage/cache_creation_input_tokens")
+                                    .and_then(Value::as_u64)
+                                {
+                                    usage.cache_creation_tokens = tokens as u32;
                                 }
                             }
                             "message_stop" => {
@@ -287,11 +320,17 @@ fn anthropic_chat_body(
         .filter(|message| message.role == Role::System)
         .map(|message| message.content.clone())
         .collect();
+    let mut conversation = anthropic_messages(messages);
+    // Les deux derniers messages constituent des points de cache
+    // incrémentaux : le préfixe déjà mis en cache reste réutilisable et le
+    // nouveau tour n'ajoute qu'un bloc à traiter. Avec le système et le
+    // dernier outil, on reste dans la limite Anthropic de 4 points de cache.
+    mark_conversation_cache_breakpoints(&mut conversation, 2);
     let mut body = json!({
         "model": model,
         "max_tokens": options.max_tokens.unwrap_or(MAX_TOKENS),
         "stream": true,
-        "messages": anthropic_messages(messages),
+        "messages": conversation,
     });
     if let Some(value) = options.temperature {
         body["temperature"] = json!(value);
@@ -328,6 +367,29 @@ fn anthropic_chat_body(
             .collect::<Vec<_>>());
     }
     body
+}
+
+/// Ajoute `cache_control: ephemeral` au dernier bloc des `count` derniers
+/// messages, en convertissant le contenu texte simple en bloc si nécessaire.
+fn mark_conversation_cache_breakpoints(messages: &mut [Value], count: usize) {
+    let length = messages.len();
+    if length == 0 || count == 0 {
+        return;
+    }
+    for message in &mut messages[length.saturating_sub(count)..] {
+        let Some(content) = message.get_mut("content") else {
+            continue;
+        };
+        if let Some(text) = content.as_str().map(str::to_string) {
+            *content = json!([{ "type": "text", "text": text }]);
+        }
+        let Some(block) = content.as_array_mut().and_then(|blocks| blocks.last_mut()) else {
+            continue;
+        };
+        if let Some(object) = block.as_object_mut() {
+            object.insert("cache_control".into(), json!({ "type": "ephemeral" }));
+        }
+    }
 }
 
 fn anthropic_messages(messages: &[Message]) -> Vec<Value> {
@@ -434,6 +496,32 @@ mod tests {
         assert!(body.get("temperature").is_none());
         assert!(body.get("stop_sequences").is_none());
     }
+    #[test]
+    fn last_two_messages_enable_incremental_conversation_cache() {
+        let body = anthropic_chat_body(
+            "claude",
+            &[
+                Message::system("préfixe stable"),
+                Message::user("premier"),
+                Message::assistant("réponse"),
+                Message::user("dernier"),
+            ],
+            &[],
+            &SamplingOptions::default(),
+        );
+        let messages = body["messages"].as_array().expect("messages");
+        assert_eq!(messages.len(), 3);
+        assert!(messages[0]["content"][0].get("cache_control").is_none());
+        assert_eq!(
+            messages[1]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+        assert_eq!(
+            messages[2]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+    }
+
     #[test]
     fn system_and_last_tool_enable_ephemeral_prompt_cache() {
         let tool = |name: &str| ToolDefinition {

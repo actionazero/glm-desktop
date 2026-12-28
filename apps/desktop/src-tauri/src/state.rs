@@ -1,7 +1,9 @@
 //! État partagé de l'application.
 
 use std::collections::HashMap;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
 use glm_memory::{Db, UserMemory};
@@ -21,10 +23,17 @@ use crate::server::ServerManager;
 use crate::subagents::SubagentManager;
 use crate::terminal::TerminalManager;
 
-/// Approbation en attente d'une réponse de l'utilisateur.
+/// Approbation en attente d'une réponse de l'utilisateur. Une demande
+/// groupée couvre plusieurs outils avec un seul `sender` partagé.
 pub struct PendingApproval {
+    #[allow(dead_code)]
     pub tool_name: String,
+    pub tool_names: Vec<String>,
     pub sender: oneshot::Sender<bool>,
+    pub session_id: String,
+    /// Dossier de travail éligible à une approbation « modifications du
+    /// dossier pour cette session » (uniquement pour les écritures sûres).
+    pub workspace_root: Option<String>,
 }
 
 /// Rapport final d'un sous-agent à injecter comme observation outillée dans
@@ -46,6 +55,21 @@ pub struct SessionApproval {
 
 /// Entrée du cache de lecture : (mtime en ns, taille, contenu texte).
 pub type FileReadCacheEntry = (i128, u64, String);
+
+/// Provider construit mis en cache avec l'empreinte de sa configuration.
+pub struct CachedProvider {
+    pub fingerprint: u64,
+    pub provider: Arc<dyn glm_llm::provider::Provider>,
+}
+
+/// Cache de résultat d'outil : (empreinte, texte, date d'insertion).
+pub type ToolResultCacheEntry = (u64, String, Instant);
+
+/// Cache du prompt système statique : (empreinte, texte).
+pub type StaticPromptCacheEntry = (u64, Arc<String>);
+
+/// Cache du registre d'outils : (empreinte, spécifications).
+pub type ToolDefinitionsCacheEntry = (u64, Arc<Vec<crate::tools::ToolSpec>>);
 
 #[derive(Clone)]
 pub struct AppState {
@@ -107,6 +131,20 @@ pub struct AppState {
     pub compare: Arc<CompareManager>,
     /// Cache mémoire des lectures de fichiers validé par (mtime, taille).
     pub file_read_cache: Arc<Mutex<HashMap<String, FileReadCacheEntry>>>,
+    /// Providers construits (clé API incluse, jamais journalisée) indexés par
+    /// identifiant et validés par empreinte de configuration.
+    pub provider_cache: Arc<Mutex<HashMap<String, CachedProvider>>>,
+    /// Prompt système statique par session, validé par empreinte.
+    pub static_prompt_cache: Arc<Mutex<HashMap<String, StaticPromptCacheEntry>>>,
+    /// Registre d'outils (intégrés + MCP + connecteurs + compétences).
+    pub tool_definitions_cache: Arc<Mutex<Option<ToolDefinitionsCacheEntry>>>,
+    /// Résultats des lectures coûteuses (grep, list_directory, git status/diff).
+    pub tool_result_cache: Arc<Mutex<HashMap<String, ToolResultCacheEntry>>>,
+    /// Approbation « modifications du dossier pour cette session » :
+    /// session_id → racine canonique du dossier approuvé.
+    pub approval_workspace: Arc<Mutex<HashMap<String, String>>>,
+    /// Durée du dernier accès au trousseau pour résoudre un provider.
+    pub last_keyring_ms: Arc<AtomicU64>,
 }
 
 impl AppState {
@@ -147,6 +185,26 @@ impl AppState {
             lock_failures: Arc::new(Mutex::new(0)),
             compare: Arc::new(CompareManager::default()),
             file_read_cache: Arc::new(Mutex::new(HashMap::new())),
+            provider_cache: Arc::new(Mutex::new(HashMap::new())),
+            static_prompt_cache: Arc::new(Mutex::new(HashMap::new())),
+            tool_definitions_cache: Arc::new(Mutex::new(None)),
+            tool_result_cache: Arc::new(Mutex::new(HashMap::new())),
+            approval_workspace: Arc::new(Mutex::new(HashMap::new())),
+            last_keyring_ms: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    /// Retire un provider du cache (modification, suppression, clé changée).
+    pub fn invalidate_provider_cache(&self, provider_id: &str) {
+        if let Ok(mut cache) = self.provider_cache.lock() {
+            cache.remove(provider_id);
+        }
+    }
+
+    /// Invalide les résultats d'outils en cache après une opération mutante.
+    pub fn invalidate_tool_result_cache(&self) {
+        if let Ok(mut cache) = self.tool_result_cache.lock() {
+            cache.clear();
         }
     }
 

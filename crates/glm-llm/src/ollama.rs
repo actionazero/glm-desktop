@@ -276,10 +276,36 @@ impl OllamaClient {
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> UnboundedReceiver<ChatEvent> {
+        let (converted, tool_payload) = prepare_ollama_payload(&messages, &tools);
+        self.spawn_chat_prepared(model, converted, tool_payload, options, cancel)
+    }
+
+    /// Variante sans copie de l'historique : la requête est convertie en JSON
+    /// avant le lancement de la tâche réseau.
+    pub fn spawn_chat_shared(
+        self: Arc<Self>,
+        model: String,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> UnboundedReceiver<ChatEvent> {
+        let (converted, tool_payload) = prepare_ollama_payload(messages, tools);
+        self.spawn_chat_prepared(model, converted, tool_payload, options, cancel)
+    }
+
+    fn spawn_chat_prepared(
+        self: Arc<Self>,
+        model: String,
+        converted: Vec<serde_json::Value>,
+        tool_payload: Option<Vec<serde_json::Value>>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> UnboundedReceiver<ChatEvent> {
         let (sender, receiver) = unbounded_channel();
         tokio::spawn(async move {
             if let Err(error) = self
-                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
+                .stream_chat_prepared(&model, converted, tool_payload, &options, &cancel, &sender)
                 .await
             {
                 let _ = sender.send(ChatEvent::Error {
@@ -290,32 +316,15 @@ impl OllamaClient {
         receiver
     }
 
-    async fn stream_chat(
+    async fn stream_chat_prepared(
         &self,
         model: &str,
-        messages: &[Message],
-        tools: &[ToolDefinition],
+        converted: Vec<serde_json::Value>,
+        tool_payload: Option<Vec<serde_json::Value>>,
         sampling: &SamplingOptions,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let converted: Vec<serde_json::Value> = messages.iter().map(ollama_message).collect();
-        let tool_payload: Option<Vec<serde_json::Value>> = (!tools.is_empty()).then(|| {
-            tools
-                .iter()
-                .map(|tool| {
-                    serde_json::json!({
-                        "type": "function",
-                        "function": {
-                            "name": tool.name,
-                            "description": tool.description,
-                            "parameters": tool.parameters,
-                        }
-                    })
-                })
-                .collect()
-        });
-
         let mut num_ctx = self.num_ctx;
         let mut attempts = 0;
         let response = loop {
@@ -432,6 +441,30 @@ impl OllamaClient {
 
         Ok(())
     }
+}
+
+/// Prépare les messages et outils Ollama en JSON, sans retenir les `Message`.
+fn prepare_ollama_payload(
+    messages: &[Message],
+    tools: &[ToolDefinition],
+) -> (Vec<serde_json::Value>, Option<Vec<serde_json::Value>>) {
+    let converted = messages.iter().map(ollama_message).collect();
+    let tool_payload = (!tools.is_empty()).then(|| {
+        tools
+            .iter()
+            .map(|tool| {
+                serde_json::json!({
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.parameters,
+                    }
+                })
+            })
+            .collect()
+    });
+    (converted, tool_payload)
 }
 
 /// Convertit une ligne NDJSON d'Ollama en événements normalisés.
@@ -575,6 +608,8 @@ fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
             usage: Usage {
                 prompt_tokens: chunk.prompt_eval_count.unwrap_or(0),
                 eval_tokens: chunk.eval_count.unwrap_or(0),
+                cached_tokens: 0,
+                cache_creation_tokens: 0,
             },
             stopped: false,
         });
@@ -734,6 +769,28 @@ impl OllamaProvider {
     }
 }
 
+impl OllamaProvider {
+    fn effective_request(
+        &self,
+        model: &str,
+        options: SamplingOptions,
+    ) -> (String, SamplingOptions) {
+        let mut options = options;
+        if options.keep_alive.is_none() {
+            options.keep_alive = self.keep_alive.clone();
+        }
+        if options.draft_num_predict.is_none() {
+            options.draft_num_predict = self.draft_num_predict;
+        }
+        let effective_model = self
+            .aliases
+            .get(model)
+            .cloned()
+            .unwrap_or_else(|| model.to_string());
+        (effective_model, options)
+    }
+}
+
 #[async_trait::async_trait]
 impl Provider for OllamaProvider {
     fn protocol(&self) -> Protocol {
@@ -756,22 +813,31 @@ impl Provider for OllamaProvider {
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
-        let mut options = options;
-        if options.keep_alive.is_none() {
-            options.keep_alive = self.keep_alive.clone();
-        }
-        if options.draft_num_predict.is_none() {
-            options.draft_num_predict = self.draft_num_predict;
-        }
-        let effective_model = self
-            .aliases
-            .get(model)
-            .cloned()
-            .unwrap_or_else(|| model.to_string());
-        Ok(self.client.clone().spawn_chat_with_options(
+        let (effective_model, options) = self.effective_request(model, options);
+        let (converted, tool_payload) = prepare_ollama_payload(&messages, &tools);
+        Ok(self.client.clone().spawn_chat_prepared(
             effective_model,
-            messages,
-            tools,
+            converted,
+            tool_payload,
+            options,
+            cancel,
+        ))
+    }
+
+    async fn chat_shared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let (effective_model, options) = self.effective_request(model, options);
+        let (converted, tool_payload) = prepare_ollama_payload(&messages, &tools);
+        Ok(self.client.clone().spawn_chat_prepared(
+            effective_model,
+            converted,
+            tool_payload,
             options,
             cancel,
         ))
@@ -828,7 +894,9 @@ mod tests {
             vec![ChatEvent::Done {
                 usage: Usage {
                     prompt_tokens: 18,
-                    eval_tokens: 42
+                    eval_tokens: 42,
+                    cached_tokens: 0,
+                    cache_creation_tokens: 0,
                 },
                 stopped: false
             }]
@@ -852,7 +920,9 @@ mod tests {
                 ChatEvent::Done {
                     usage: Usage {
                         prompt_tokens: 232,
-                        eval_tokens: 41
+                        eval_tokens: 41,
+                        cached_tokens: 0,
+                        cache_creation_tokens: 0,
                     },
                     stopped: false
                 },

@@ -129,9 +129,9 @@ pub fn subagent_templates_list(
 }
 
 fn validate_template_tools(state: &AppState, requested: &[String]) -> Result<(), String> {
-    let known: Vec<String> = crate::tools::definitions(state)
-        .into_iter()
-        .map(|spec| spec.definition.name)
+    let known: Vec<String> = crate::tools::cached_definitions(state)
+        .iter()
+        .map(|spec| spec.definition.name.clone())
         .collect();
     for tool in requested {
         let tool = tool.trim();

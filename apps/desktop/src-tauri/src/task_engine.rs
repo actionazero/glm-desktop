@@ -15,7 +15,7 @@ use glm_llm::{ChatEvent, Message, SamplingOptions, ToolCall, ToolDefinition};
 use glm_memory::{Bot, Db, MemoryItem};
 use tokio_util::sync::CancellationToken;
 
-use crate::resilience::{retry_llm_chat, RetryFailure, TokioClock, MAX_ATTEMPTS};
+use crate::resilience::{retry_llm_chat_shared, RetryFailure, TokioClock, MAX_ATTEMPTS};
 use crate::state::AppState;
 
 /// Budget d'itérations par défaut d'une tâche de code (réglable par rôle).
@@ -85,10 +85,12 @@ impl TaskEngine {
     }
 
     /// Appel LLM borné par l'échéance restante et le jeton d'annulation.
+    /// L'historique et les définitions d'outils sont partagés par `Arc` :
+    /// aucune copie complète n'est faite par tour ni par tentative.
     pub async fn chat(
         &self,
-        conversation: &[Message],
-        tools: Vec<ToolDefinition>,
+        conversation: &Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
     ) -> Result<ChatStream, RetryFailure> {
         if self.cancel.is_cancelled() {
             return Err(RetryFailure {
@@ -107,10 +109,10 @@ impl TaskEngine {
         }
         match tokio::time::timeout(
             remaining,
-            retry_llm_chat(
+            retry_llm_chat_shared(
                 self.provider.as_ref(),
                 &self.model,
-                conversation.to_vec(),
+                conversation.clone(),
                 tools,
                 self.sampling.clone(),
                 self.cancel.clone(),
@@ -224,9 +226,9 @@ expertise, les points clés, les risques et une recommandation actionnable si ut
         1,
         Duration::from_secs(CONSULT_TIMEOUT_SECS),
     );
-    let messages = vec![Message::system(system), Message::user(user)];
+    let messages = Arc::new(vec![Message::system(system), Message::user(user)]);
     let mut receiver = engine
-        .chat(&messages, Vec::new())
+        .chat(&messages, Arc::new(Vec::new()))
         .await
         .map_err(|failure| format!("Consultation échouée : {}", failure.last_error))?;
     let mut text = String::new();
@@ -409,6 +411,8 @@ mod tests {
                 usage: Usage {
                     prompt_tokens: 12,
                     eval_tokens: 4,
+                    cached_tokens: 0,
+                    cache_creation_tokens: 0,
                 },
                 stopped: false,
             });

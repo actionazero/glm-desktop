@@ -1,6 +1,10 @@
 //! Commandes Tauri : providers cloud/locaux, modèles et santé.
 
-use std::time::Duration;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use glm_llm::provider::{self, ModelInfo, Protocol, ProviderConfig};
 use glm_memory::Provider;
@@ -215,6 +219,100 @@ pub(crate) fn provider_config(
     })
 }
 
+/// Empreinte de tout ce qui influence la construction d'un provider. Les
+/// réglages Ollama sont inclus pour que leur modification soit prise en compte
+/// sans redémarrage ; la clé API est invalidée explicitement à l'enregistrement.
+fn provider_fingerprint(db: &glm_memory::Db, provider: &Provider) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    provider.id.hash(&mut hasher);
+    provider.name.hash(&mut hasher);
+    provider.protocol.hash(&mut hasher);
+    provider.base_url.hash(&mut hasher);
+    provider.enabled.hash(&mut hasher);
+    provider.updated_at.hash(&mut hasher);
+    for key in [
+        "providers.cloudEnabled".to_string(),
+        "ollama.numCtx".to_string(),
+        format!("ollama.numCtx.{}", provider.id),
+        "ollama.keepAlive".to_string(),
+        "ollama.speculativeEnabled".to_string(),
+        "ollama.speculativeDraftModel".to_string(),
+        format!("ollama.speculativeDraftModel.{}", provider.id),
+        "ollama.speculativeDraftTokens".to_string(),
+        format!("ollama.speculativeDraftTokens.{}", provider.id),
+        "ollama.speculativeAliases".to_string(),
+    ] {
+        key.hash(&mut hasher);
+        db.get_setting(&key)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .hash(&mut hasher);
+    }
+    std::env::var("GLM_DISABLE_SPECULATIVE_DECODING")
+        .unwrap_or_default()
+        .hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Construit le provider depuis le cache mémoire de l'application. Un cache
+/// manquant (premier tour, clé modifiée, réglage changé) lit le Secret Service
+/// une seule fois puis réutilise le client pour tous les tours suivants.
+/// `last_keyring_ms` mesure le coût de résolution (quasi nul en cas de cache).
+pub(crate) fn resolve_provider_cached(
+    state: &AppState,
+    provider_id: &str,
+) -> Result<Arc<dyn glm_llm::provider::Provider>, String> {
+    let started = Instant::now();
+    let result = resolve_provider_cached_inner(state, provider_id);
+    state
+        .last_keyring_ms
+        .store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
+    result
+}
+
+fn resolve_provider_cached_inner(
+    state: &AppState,
+    provider_id: &str,
+) -> Result<Arc<dyn glm_llm::provider::Provider>, String> {
+    let stored = state.db.require_provider(provider_id).map_err(failure)?;
+    if !stored.enabled {
+        state.invalidate_provider_cache(provider_id);
+        return Err("Ce provider est désactivé dans les réglages.".into());
+    }
+    let cloud_enabled = state
+        .db
+        .get_setting("providers.cloudEnabled")
+        .ok()
+        .flatten()
+        .map(|value| value != "false")
+        .unwrap_or(true);
+    let local = is_local(&stored);
+    if !cloud_enabled && !local {
+        return Err("Le cloud est désactivé (Réglages → Confidentialité).".into());
+    }
+    let fingerprint = provider_fingerprint(&state.db, &stored);
+    if let Ok(cache) = state.provider_cache.lock() {
+        if let Some(entry) = cache.get(provider_id) {
+            if entry.fingerprint == fingerprint {
+                return Ok(entry.provider.clone());
+            }
+        }
+    }
+    let config = provider_config(&state.db, &stored, ollama_num_ctx(&state.db, &stored.id))?;
+    let built = provider::build(&config);
+    if let Ok(mut cache) = state.provider_cache.lock() {
+        cache.insert(
+            provider_id.to_string(),
+            crate::state::CachedProvider {
+                fingerprint,
+                provider: built.clone(),
+            },
+        );
+    }
+    Ok(built)
+}
+
 fn view(provider: Provider) -> ProviderView {
     let key = if provider.protocol == "ollama" {
         None
@@ -372,6 +470,7 @@ pub fn create_provider(
         )
         .map_err(failure)?;
     persist_provider_key(&provider, &input)?;
+    state.invalidate_provider_cache(&provider.id);
     Ok(view(provider))
 }
 
@@ -394,6 +493,7 @@ pub fn save_provider(
         .update_provider(id, &input.name, &input.protocol, &input.base_url, enabled)
         .map_err(failure)?;
     persist_provider_key(&provider, &input)?;
+    state.invalidate_provider_cache(&provider.id);
     Ok(view(provider))
 }
 
@@ -421,6 +521,7 @@ pub async fn delete_provider(
     provider_id: String,
 ) -> Result<(), String> {
     state.db.delete_provider(&provider_id).map_err(failure)?;
+    state.invalidate_provider_cache(&provider_id);
     secrets::delete(&provider_id)?;
     Ok(())
 }
@@ -685,6 +786,26 @@ mod tests {
             .find(|entry| entry.name == "DeepSeek")
             .expect("DeepSeek");
         assert_eq!(deepseek.id.as_deref(), Some("deepseek"));
+    }
+
+    #[test]
+    fn provider_cache_reuses_client_until_configuration_changes() {
+        let state = AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let first = resolve_provider_cached(&state, "ollama-local").expect("premier");
+        let second = resolve_provider_cached(&state, "ollama-local").expect("second");
+        assert!(Arc::ptr_eq(&first, &second), "cache provider attendu");
+        state
+            .db
+            .set_setting("ollama.numCtx", "65536")
+            .expect("réglage");
+        let third = resolve_provider_cached(&state, "ollama-local").expect("après réglage");
+        assert!(
+            !Arc::ptr_eq(&second, &third),
+            "un réglage Ollama doit invalider l'empreinte"
+        );
+        state.invalidate_provider_cache("ollama-local");
+        let fourth = resolve_provider_cached(&state, "ollama-local").expect("après invalidation");
+        assert!(!Arc::ptr_eq(&third, &fourth));
     }
 
     #[test]

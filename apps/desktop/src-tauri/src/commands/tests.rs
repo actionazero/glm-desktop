@@ -1211,3 +1211,39 @@ fn static_prompt_prefix_is_cacheable_and_context_is_separate() {
     assert!(dynamic.contains("Souvenir utilisateur dynamique"));
     assert!(!dynamic.contains("Efficacité agentique"));
 }
+
+#[test]
+fn static_prompt_cache_is_reused_then_invalidated_by_bot_change() {
+    let state = AppState::new(glm_memory::Db::open_in_memory().expect("db"));
+    let session = state
+        .db
+        .create_session("Cache prompt", None, "glm")
+        .expect("session");
+    let first = static_system_prompt_cached(&state, &session.id).expect("premier");
+    let second = static_system_prompt_cached(&state, &session.id).expect("second");
+    assert_eq!(first, second);
+    let bot = state
+        .db
+        .require_bot(&session.bot_id)
+        .expect("bot de session");
+    let mut input = glm_memory::BotInput {
+        id: Some(bot.id.clone()),
+        name: bot.name.clone(),
+        persona: format!("{} — marqueur-cache-246", bot.persona),
+        avatar_seed: Some(bot.avatar_seed.clone()),
+        model: bot.model.clone(),
+        provider_id: bot.provider_id.clone(),
+        tools: bot.tools.clone(),
+        skills: bot.skills.clone(),
+        memory_enabled: bot.memory_enabled,
+        temperature: bot.temperature,
+        max_tokens: bot.max_tokens,
+        top_p: bot.top_p,
+        voice_id: bot.voice_id.clone(),
+    };
+    input.name = bot.name.clone();
+    state.db.save_bot(&input).expect("bot modifié");
+    let third = static_system_prompt_cached(&state, &session.id).expect("après modification");
+    assert!(third.contains("marqueur-cache-246"));
+    assert_ne!(first, third);
+}

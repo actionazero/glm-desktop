@@ -230,8 +230,10 @@ pub async fn model_compare_start(
     target_b: CompareTarget,
 ) -> Result<String, String> {
     let prompt = validate_compare_request(&prompt, &target_a, &target_b)?;
-    let provider_a = crate::commands::resolve_provider(&state.db, target_a.provider_id.trim())?;
-    let provider_b = crate::commands::resolve_provider(&state.db, target_b.provider_id.trim())?;
+    let provider_a =
+        crate::commands_providers::resolve_provider_cached(&state, target_a.provider_id.trim())?;
+    let provider_b =
+        crate::commands_providers::resolve_provider_cached(&state, target_b.provider_id.trim())?;
     let comparison_id = uuid::Uuid::new_v4().to_string();
     let cancel = CancellationToken::new();
     let remaining = Arc::new(AtomicUsize::new(2));

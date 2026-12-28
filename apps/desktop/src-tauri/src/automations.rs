@@ -851,14 +851,15 @@ impl AutomationManager {
             None,
             provider_id,
         );
-        let definitions: Vec<_> = crate::tools::definitions(&state)
-            .into_iter()
+        let definitions: Vec<_> = crate::tools::cached_definitions(&state)
+            .iter()
             .filter(|spec| match profile.as_ref() {
                 Some(profile) => {
                     crate::tools::tool_allowed_for_profile(&profile.tools, &spec.definition.name)
                 }
                 None => true,
             })
+            .cloned()
             .collect();
         let allowed_names: Vec<&str> = definitions
             .iter()
@@ -2056,7 +2057,7 @@ fn resolve_model(
         },
         None => inherited?,
     };
-    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    let provider = crate::commands_providers::resolve_provider_cached(state, &provider_id).ok()?;
     Some((provider, provider_id, model))
 }
 

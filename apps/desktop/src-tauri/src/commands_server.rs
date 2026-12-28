@@ -33,9 +33,9 @@ fn stored_allowlist(state: &AppState) -> Vec<String> {
 
 /// Noms éligibles du registre (hors liste noire statique).
 fn eligible_tools(state: &AppState) -> Vec<String> {
-    crate::tools::definitions(state)
-        .into_iter()
-        .map(|spec| spec.definition.name)
+    crate::tools::cached_definitions(state)
+        .iter()
+        .map(|spec| spec.definition.name.clone())
         .filter(|name| !glm_server::is_tool_blocked(name))
         .collect()
 }
@@ -74,13 +74,13 @@ fn effective_allowlist(state: &AppState) -> Vec<String> {
 #[tauri::command(async)]
 pub fn server_tools_catalog(state: State<'_, AppState>) -> Vec<ServerToolEntry> {
     let allowed = stored_allowlist(&state);
-    crate::tools::definitions(&state)
-        .into_iter()
+    crate::tools::cached_definitions(&state)
+        .iter()
         .filter(|spec| !glm_server::is_tool_blocked(&spec.definition.name))
         .map(|spec| ServerToolEntry {
             allowed: allowed.contains(&spec.definition.name),
-            name: spec.definition.name,
-            description: spec.definition.description,
+            name: spec.definition.name.clone(),
+            description: spec.definition.description.clone(),
             requires_approval: spec.requires_approval,
         })
         .collect()

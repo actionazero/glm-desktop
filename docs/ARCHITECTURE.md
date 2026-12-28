@@ -1179,6 +1179,42 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.46.0 — Fast Core II : cache provider, zéro-copie, cache conversation et approbations groupées
+
+- **Providers** : `resolve_provider_cached` met en cache les clients construits dans
+  `AppState::provider_cache`, validés par empreinte (provider, réglages Ollama/cloud,
+  environnement) et invalidés explicitement à l'enregistrement/suppression ; la durée de
+  résolution alimente `last_keyring_ms`. `Provider::chat_shared` reçoit
+  `Arc<Vec<Message>>` / `Arc<Vec<ToolDefinition>>` : OpenAI, Anthropic, Google et Ollama
+  sérialisent la requête avant de lancer la tâche réseau, `retry_llm_chat_shared` ne clone
+  plus que les `Arc`, et le chat, le Task Engine et les sous-agents conservent la
+  conversation dans un `Arc` muté en place (`Arc::make_mut`).
+- **Caches** : `static_system_prompt_cached` (empreinte bot(s), effort, routage, dossier de
+  travail et métadonnées `.glm/AGENTS.md`/`AGENTS.md`) et `tools::cached_definitions`
+  (empreinte compétences/MCP/connecteurs) évitent de reconstruire le prompt et les schémas à
+  chaque message, tâche ou consultation.
+- **Anthropic et métriques** : points `cache_control: ephemeral` sur les deux derniers
+  messages (4 maximum avec le système et le dernier outil) ; `Usage` expose
+  `cached_tokens` et `cache_creation_tokens` (Anthropic, `prompt_tokens_details.cached_tokens`
+  OpenAI, `cachedContentTokenCount` Gemini), agrégés dans `perf.lastTurn` et le coût.
+- **Historique** : `compact_history_deterministically` tronque les anciens résultats
+  d'outils puis retire les échanges anciens par blocs jusqu'au budget ; au-delà de 75 % du
+  budget, `spawn_background_summary` résume les messages anciens en arrière-plan
+  (`max_tokens = 320`, `think = false`), persisté pour le tour suivant et mis en cache par
+  empreinte (`session.summaryFingerprint.*`). Le premier token n'attend jamais de résumé.
+- **Approbations** : `request_group_approval` émet une seule confirmation pour les appels
+  explicites d'un lot ; `workspace_write_root` / `workspace_scope` autorisent pour la
+  session les écritures `write_file`/`edit_file`/`append_file` sûres dans le dossier de
+  travail approuvé, en excluant shell, suppressions, secrets, MCP/connecteurs, liste noire
+  explicite et chemins hors dossier. `resolve_tool_approval` gère les portées `session`,
+  `persistent` et `workspace`.
+- **Exécution** : `parallel_safe_segments` exécute chaque suite contiguë de lectures sûres
+  en parallèle, y compris après une écriture ; `grep_search`, `list_directory`, `git_status`
+  et `git_diff` sont mis en cache par arguments + mtime/HEAD avec invalidation par les
+  outils mutants et TTL court. La section Performance de Doctor lit `perf.lastTurn`.
+- **Qualité et release** : 820 tests Rust, 432 tests Vitest, 91 tests E2E, SBOM CycloneDX 1.5,
+  installation et preuves reportées dans `docs/CHANGELOG.md`.
+
 ## 2.45.0 — Fast Core : cache, préfixe stable, outils compacts et parallélisme
 
 - `glm-llm` : `shared_http_client()` partagé par OpenAI-compatible, Anthropic, Google et Ollama

@@ -109,8 +109,15 @@ impl Message {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
+    /// Tokens d'entrée totaux facturés (hors cache si le provider les sépare).
     pub prompt_tokens: u32,
     pub eval_tokens: u32,
+    /// Tokens d'entrée servis depuis le cache de prompt (OpenAI/Anthropic/Gemini).
+    #[serde(default)]
+    pub cached_tokens: u32,
+    /// Tokens écrits dans le cache Anthropic (`cache_creation_input_tokens`).
+    #[serde(default)]
+    pub cache_creation_tokens: u32,
 }
 
 /// Événement normalisé d'un stream de chat, identique quel que soit le provider.
@@ -173,6 +180,8 @@ mod tests {
             usage: Usage {
                 prompt_tokens: 12,
                 eval_tokens: 34,
+                cached_tokens: 0,
+                cache_creation_tokens: 0,
             },
             stopped: false,
         };
