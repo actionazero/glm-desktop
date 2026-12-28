@@ -15,6 +15,14 @@ use tokio_util::sync::CancellationToken;
 
 use crate::state::AppState;
 
+/// Élément d'un lot de sous-agent nécessitant une approbation groupée.
+type IndexedSubagentApproval<'a> = (
+    usize,
+    &'a ToolCall,
+    &'a crate::tools::ToolSpec,
+    Option<(String, String)>,
+);
+
 pub const EVENT_SUBAGENT: &str = "subagent://update";
 /// Parallélisme maximal absolu (réglable de 1 à 8, défaut 4).
 pub const MAX_SUBAGENTS: usize = glm_memory::SUBAGENT_PARALLEL_MAX as usize;
@@ -977,25 +985,122 @@ async fn run<R: Runtime>(
                     call.id = format!("{}-{}", call.name, uuid::Uuid::new_v4());
                 }
             }
-            let parallel_prefix = crate::task_engine::parallel_safe_prefix_len(
+            Arc::make_mut(&mut conversation)
+                .push(Message::assistant_tool_calls(iteration_text, calls.clone()));
+            let parent_session_id = view_parent(&manager, &id).await;
+
+            // Approbations groupées : une seule confirmation pour tous les
+            // appels explicites du lot, comme dans le chat principal.
+            let mut group_decisions: HashMap<usize, bool> = HashMap::new();
+            let strict_context = injection_pending || crate::approvals::injection_strict(&state);
+            if !strict_context {
+                let mut group_items: Vec<IndexedSubagentApproval<'_>> = Vec::new();
+                for (index, call) in calls.iter().enumerate() {
+                    let allowed = allowed_tools
+                        .as_deref()
+                        .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
+                        .unwrap_or(true);
+                    if !allowed {
+                        continue;
+                    }
+                    let Some(spec) = definitions
+                        .iter()
+                        .find(|spec| spec.definition.name == call.name)
+                    else {
+                        continue;
+                    };
+                    let verdict = crate::tools::classify(&state, spec, &call.arguments);
+                    let class = verdict.as_ref().map(|value| value.class);
+                    let privileged_allowed = class
+                        == Some(glm_tools::security::SecurityClass::Privileged)
+                        && crate::tools::privileged_allowed(&state, spec, &call.arguments);
+                    if matches!(class, Some(glm_tools::security::SecurityClass::Blocked))
+                        || (class == Some(glm_tools::security::SecurityClass::Privileged)
+                            && !privileged_allowed)
+                    {
+                        continue;
+                    }
+                    if !crate::tools::approval_required(
+                        &state,
+                        spec,
+                        &call.arguments,
+                        verdict.as_ref(),
+                    ) {
+                        continue;
+                    }
+                    let destructive =
+                        class == Some(glm_tools::security::SecurityClass::Destructive);
+                    let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
+                    let scope = if destructive || escalated {
+                        None
+                    } else {
+                        crate::approvals::auto_scope(&state, spec).or_else(|| {
+                            crate::approvals::workspace_scope(
+                                &state,
+                                &parent_session_id,
+                                call,
+                                spec,
+                                verdict.as_ref(),
+                            )
+                        })
+                    };
+                    if scope.is_some() {
+                        continue;
+                    }
+                    let warning = if destructive || escalated {
+                        verdict
+                            .as_ref()
+                            .map(|value| (value.class.as_str().to_string(), value.reason.clone()))
+                    } else {
+                        None
+                    };
+                    group_items.push((index, call, spec, warning));
+                }
+                if group_items.len() > 1 {
+                    let request_items: Vec<_> = group_items
+                        .iter()
+                        .map(|(_, call, spec, warning)| (*call, *spec, warning.clone()))
+                        .collect();
+                    let approved = crate::chat::request_group_approval(
+                        &app,
+                        &state,
+                        &parent_session_id,
+                        &id,
+                        &request_items,
+                    )
+                    .await;
+                    for (index, _, _, _) in group_items {
+                        group_decisions.insert(index, approved);
+                    }
+                }
+            }
+
+            // Parallélisme par segments : exécute chaque suite contiguë de
+            // lectures sûres au moment où le lot l'atteint, sans dépasser les
+            // écritures ni les approbations.
+            let mut run_lengths: HashMap<usize, usize> = HashMap::new();
+            for (start, length) in crate::task_engine::parallel_safe_segments(
                 &state,
                 &definitions,
                 allowed_tools.as_deref(),
                 &calls,
-            );
-            let parallel_results = if parallel_prefix > 1 {
-                crate::task_engine::execute_parallel_tool_calls(
-                    &state,
-                    &definitions,
-                    &calls[..parallel_prefix],
-                )
-                .await
-            } else {
-                HashMap::new()
-            };
-            Arc::make_mut(&mut conversation)
-                .push(Message::assistant_tool_calls(iteration_text, calls.clone()));
-            for call in calls {
+            ) {
+                if length > 1 {
+                    run_lengths.insert(start, length);
+                }
+            }
+            let mut parallel_results: HashMap<String, crate::task_engine::ParallelCallOutcome> =
+                HashMap::new();
+            for (index, call) in calls.iter().enumerate() {
+                if let Some(&run_length) = run_lengths.get(&index) {
+                    let results = crate::task_engine::execute_parallel_tool_calls(
+                        &state,
+                        &definitions,
+                        &calls[index..index + run_length],
+                    )
+                    .await;
+                    parallel_results.extend(results);
+                }
                 let allowed = allowed_tools
                     .as_deref()
                     .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
@@ -1056,14 +1161,16 @@ async fn run<R: Runtime>(
                                 verdict.as_ref(),
                             );
                         let approved = if needs_approval {
-                            if strict_injection {
+                            if let Some(decided) = group_decisions.get(&index).copied() {
+                                decided
+                            } else if strict_injection {
                                 injection_pending = false;
                                 crate::chat::request_approval(
                                     &app,
                                     &state,
-                                    &view_parent(&manager, &id).await,
+                                    &parent_session_id,
                                     &id,
-                                    &call,
+                                    call,
                                     spec,
                                     Some((
                                         "injection".to_string(),
@@ -1072,17 +1179,14 @@ async fn run<R: Runtime>(
                                 )
                                 .await
                             } else {
-                                let scope = if destructive
-                                    || verdict.as_ref().is_some_and(|value| value.escalated)
-                                {
+                                let scope = if destructive || escalated {
                                     None
                                 } else {
-                                    let parent_session = view_parent(&manager, &id).await;
                                     crate::approvals::auto_scope(&state, spec).or_else(|| {
                                         crate::approvals::workspace_scope(
                                             &state,
-                                            &parent_session,
-                                            &call,
+                                            &parent_session_id,
+                                            call,
                                             spec,
                                             verdict.as_ref(),
                                         )
@@ -1107,9 +1211,9 @@ async fn run<R: Runtime>(
                                         crate::chat::request_approval(
                                             &app,
                                             &state,
-                                            &view_parent(&manager, &id).await,
+                                            &parent_session_id,
                                             &id,
-                                            &call,
+                                            call,
                                             spec,
                                             warning,
                                         )
@@ -1196,7 +1300,7 @@ async fn run<R: Runtime>(
                 .await;
                 let context_result: String =
                     result.chars().take(SUBAGENT_TOOL_RESULT_CHARS).collect();
-                Arc::make_mut(&mut conversation).push(Message::tool_result(&call, context_result));
+                Arc::make_mut(&mut conversation).push(Message::tool_result(call, context_result));
                 compact_subagent_observations(
                     Arc::make_mut(&mut conversation).as_mut_slice(),
                     SUBAGENT_KEEP_RECENT_RESULTS,

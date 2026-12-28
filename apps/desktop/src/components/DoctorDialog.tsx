@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Check, Copy, Download, RefreshCw, Stethoscope, X } from "lucide-react";
-import type { DataDoctorReport, PerfLastTurn, SupportReport } from "@glm/shared";
+import type { CacheStatsView, DataDoctorReport, PerfReport, SupportReport } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
 import { dataDoctor } from "../lib/backup";
@@ -22,6 +22,26 @@ function formatMs(value: number | null | undefined): string {
   return `${Math.round(value)} ms`;
 }
 
+function formatRate(hits: number, misses: number): string {
+  const total = hits + misses;
+  if (total === 0) return "—";
+  return `${Math.round((hits / total) * 100)} % (${hits}/${total})`;
+}
+
+function formatDeltaMs(before: number, after: number): string {
+  const delta = Math.round(after - before);
+  const sign = delta > 0 ? "+" : "";
+  return `${sign}${delta} ms`;
+}
+
+function formatDeltaCount(before: number, after: number): string {
+  const delta = Math.round(after - before);
+  const sign = delta > 0 ? "+" : "";
+  if (before === 0) return `${sign}${delta}`;
+  const percent = Math.round((delta / before) * 100);
+  return `${sign}${delta} (${percent > 0 ? "+" : ""}${percent} %)`;
+}
+
 export function DoctorDialog() {
   const open = useAppStore((state) => state.doctorOpen);
   const setOpen = useAppStore((state) => state.setDoctorOpen);
@@ -34,7 +54,7 @@ export function DoctorDialog() {
   const previousFocus = useRef<HTMLElement | null>(null);
   const [data, setData] = useState<DataDoctorReport | null>(null);
   const [support, setSupport] = useState<SupportReport | null>(null);
-  const [perf, setPerf] = useState<PerfLastTurn | null>(null);
+  const [perfReport, setPerfReport] = useState<PerfReport | null>(null);
   const [supportError, setSupportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -46,7 +66,7 @@ export function DoctorDialog() {
     const [doctorResult, supportResult, perfResult] = await Promise.allSettled([
       dataDoctor(),
       invoke<SupportReport>("support_report"),
-      invoke<PerfLastTurn | null>("perf_last_turn"),
+      invoke<PerfReport | null>("perf_report"),
     ]);
     if (doctorResult.status === "fulfilled") setData(doctorResult.value);
     if (supportResult.status === "fulfilled") {
@@ -55,7 +75,7 @@ export function DoctorDialog() {
     } else {
       setSupportError(errorMessage(supportResult.reason));
     }
-    setPerf(perfResult.status === "fulfilled" ? (perfResult.value ?? null) : null);
+    setPerfReport(perfResult.status === "fulfilled" ? (perfResult.value ?? null) : null);
     setLoading(false);
   }, []);
 
@@ -66,14 +86,14 @@ export function DoctorDialog() {
     let cancelled = false;
     setData(null);
     setSupport(null);
-    setPerf(null);
+    setPerfReport(null);
     setSupportError(null);
     setNotice(null);
     setLoading(true);
     void Promise.allSettled([
       dataDoctor(),
       invoke<SupportReport>("support_report"),
-      invoke<PerfLastTurn | null>("perf_last_turn"),
+      invoke<PerfReport | null>("perf_report"),
     ]).then(([doctorResult, supportResult, perfResult]) => {
       if (cancelled) return;
       if (doctorResult.status === "fulfilled") setData(doctorResult.value);
@@ -82,7 +102,7 @@ export function DoctorDialog() {
       } else {
         setSupportError(errorMessage(supportResult.reason));
       }
-      setPerf(perfResult.status === "fulfilled" ? (perfResult.value ?? null) : null);
+      setPerfReport(perfResult.status === "fulfilled" ? (perfResult.value ?? null) : null);
       setLoading(false);
     });
     const onKey = (event: KeyboardEvent) => {
@@ -124,6 +144,32 @@ export function DoctorDialog() {
       if (!target) return;
       await invoke("save_text_file", { path: target, content: support.markdown });
       setNotice(t("doctor.report.exported", { path: target }));
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
+  }
+
+  async function copyPerfJson() {
+    try {
+      const json = await invoke<string>("perf_export", { format: "json" });
+      await navigator.clipboard.writeText(json);
+      setNotice(t("doctor.performance.copied"));
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
+  }
+
+  async function exportPerfCsv() {
+    try {
+      const csv = await invoke<string>("perf_export", { format: "csv" });
+      const date = new Date().toISOString().slice(0, 10);
+      const target = await save({
+        defaultPath: `glm-desktop-perf-${date}.csv`,
+        filters: [{ name: "CSV", extensions: ["csv"] }],
+      });
+      if (!target) return;
+      await invoke("save_text_file", { path: target, content: csv });
+      setNotice(t("doctor.performance.exported", { path: target }));
     } catch (error) {
       setNotice(errorMessage(error));
     }
@@ -205,6 +251,9 @@ export function DoctorDialog() {
       ]
     : [];
 
+  const perf = perfReport?.lastTurn ?? null;
+  const perfHistory = perfReport?.history ?? [];
+  const cacheStats: CacheStatsView | null = perfReport?.cacheStats ?? null;
   const perfRows: Array<[string, string]> = perf
     ? [
         [t("doctor.performance.total"), formatMs(perf.totalMs)],
@@ -224,6 +273,78 @@ export function DoctorDialog() {
         [t("doctor.performance.iterations"), String(perf.iterations)],
       ]
     : [];
+  const cacheRows: Array<[string, string]> = cacheStats
+    ? [
+        [
+          t("doctor.performance.cacheHitRate"),
+          `${Math.round(cacheStats.hitRate * 100)} % (${cacheStats.totalHits}/${cacheStats.totalHits + cacheStats.totalMisses})`,
+        ],
+        [
+          t("doctor.performance.cacheProvider"),
+          formatRate(cacheStats.providerHits, cacheStats.providerMisses),
+        ],
+        [
+          t("doctor.performance.cachePrompt"),
+          formatRate(cacheStats.promptHits, cacheStats.promptMisses),
+        ],
+        [
+          t("doctor.performance.cacheToolRegistry"),
+          formatRate(cacheStats.toolRegistryHits, cacheStats.toolRegistryMisses),
+        ],
+        [
+          t("doctor.performance.cacheToolResult"),
+          formatRate(cacheStats.toolResultHits, cacheStats.toolResultMisses),
+        ],
+        [
+          t("doctor.performance.cacheSummary"),
+          formatRate(cacheStats.summaryHits, cacheStats.summaryMisses),
+        ],
+        [
+          t("doctor.performance.cacheQuery"),
+          formatRate(cacheStats.queryCacheHits, cacheStats.queryCacheMisses),
+        ],
+      ]
+    : [];
+  const historyRows = perfHistory.slice(-6).reverse();
+  const compareA = perfHistory.length >= 2 ? perfHistory[perfHistory.length - 2] : null;
+  const compareB = perfHistory.length >= 2 ? perfHistory[perfHistory.length - 1] : null;
+  const compareRows: Array<[string, string, string, string]> =
+    compareA && compareB
+      ? [
+          [
+            t("doctor.performance.total"),
+            formatMs(compareA.totalMs),
+            formatMs(compareB.totalMs),
+            formatDeltaMs(compareA.totalMs, compareB.totalMs),
+          ],
+          [
+            t("doctor.performance.firstToken"),
+            formatMs(compareA.firstTokenMs),
+            formatMs(compareB.firstTokenMs),
+            compareA.firstTokenMs != null && compareB.firstTokenMs != null
+              ? formatDeltaMs(compareA.firstTokenMs, compareB.firstTokenMs)
+              : "—",
+          ],
+          [
+            t("doctor.performance.llm"),
+            formatMs(compareA.llmMs),
+            formatMs(compareB.llmMs),
+            formatDeltaMs(compareA.llmMs, compareB.llmMs),
+          ],
+          [
+            t("doctor.performance.tools"),
+            formatMs(compareA.toolsMs),
+            formatMs(compareB.toolsMs),
+            formatDeltaMs(compareA.toolsMs, compareB.toolsMs),
+          ],
+          [
+            t("doctor.performance.cached"),
+            String(compareA.cachedTokens ?? 0),
+            String(compareB.cachedTokens ?? 0),
+            formatDeltaCount(compareA.cachedTokens ?? 0, compareB.cachedTokens ?? 0),
+          ],
+        ]
+      : [];
 
   return (
     <div
@@ -329,7 +450,29 @@ export function DoctorDialog() {
             <p className="doctor-loading">{t("doctor.loading")}</p>
           )}
 
-          <h3 className="doctor-section-title">{t("doctor.performance.title")}</h3>
+          <div className="doctor-section-head">
+            <h3 className="doctor-section-title">{t("doctor.performance.title")}</h3>
+            <div className="doctor-perf-actions">
+              <button
+                type="button"
+                className="cta-button cta-ghost"
+                onClick={() => void copyPerfJson()}
+                disabled={!perfReport}
+              >
+                <Copy size={13} strokeWidth={1.7} />
+                {t("doctor.performance.copyJson")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-ghost"
+                onClick={() => void exportPerfCsv()}
+                disabled={!perfReport}
+              >
+                <Download size={13} strokeWidth={1.7} />
+                {t("doctor.performance.exportCsv")}
+              </button>
+            </div>
+          </div>
           {perf ? (
             <dl className="doctor-grid doctor-performance" data-testid="doctor-performance">
               {perfRows.map(([label, value]) => (
@@ -341,6 +484,81 @@ export function DoctorDialog() {
             </dl>
           ) : (
             <p className="doctor-loading">{t("doctor.performance.none")}</p>
+          )}
+
+          {cacheStats && (
+            <>
+              <h4 className="doctor-subtitle">{t("doctor.performance.cacheTitle")}</h4>
+              <dl className="doctor-grid" data-testid="doctor-perf-cache">
+                {cacheRows.map(([label, value]) => (
+                  <div className="doctor-row" key={label}>
+                    <dt>{label}</dt>
+                    <dd title={value}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+
+          {compareRows.length > 0 && (
+            <>
+              <h4 className="doctor-subtitle">{t("doctor.performance.compareTitle")}</h4>
+              <p className="doctor-perf-hint">{t("doctor.performance.compareHint")}</p>
+              <table className="doctor-perf-table" data-testid="doctor-perf-compare">
+                <thead>
+                  <tr>
+                    <th />
+                    <th>{t("doctor.performance.compareA")}</th>
+                    <th>{t("doctor.performance.compareB")}</th>
+                    <th>{t("doctor.performance.compareDelta")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {compareRows.map(([label, a, b, delta]) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      <td>{a}</td>
+                      <td>{b}</td>
+                      <td>{delta}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+
+          {historyRows.length > 0 && (
+            <>
+              <h4 className="doctor-subtitle">{t("doctor.performance.historyTitle")}</h4>
+              <table className="doctor-perf-table" data-testid="doctor-perf-history">
+                <thead>
+                  <tr>
+                    <th>{t("doctor.performance.historyTime")}</th>
+                    <th>{t("doctor.performance.historyModel")}</th>
+                    <th>{t("doctor.performance.historyTotal")}</th>
+                    <th>{t("doctor.performance.historyFirstToken")}</th>
+                    <th>{t("doctor.performance.historyCached")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyRows.map((turn, index) => (
+                    <tr key={`${turn.at ?? "turn"}-${index}`}>
+                      <td>
+                        {turn.at
+                          ? new Date(turn.at).toLocaleTimeString(
+                              locale === "fr" ? "fr-FR" : "en-US",
+                            )
+                          : "—"}
+                      </td>
+                      <td title={turn.model ?? ""}>{turn.model ?? "—"}</td>
+                      <td>{formatMs(turn.totalMs)}</td>
+                      <td>{formatMs(turn.firstTokenMs)}</td>
+                      <td>{turn.cachedTokens ?? 0}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
 
           <h3 className="doctor-section-title">{t("doctor.checks.title")}</h3>

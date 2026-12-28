@@ -1227,6 +1227,10 @@ export interface ToolApproval {
 }
 
 export interface PerfLastTurn {
+  at?: number;
+  sessionId?: string;
+  providerId?: string;
+  model?: string;
   totalMs: number;
   prepMs?: number;
   keyringMs?: number;
@@ -1241,6 +1245,32 @@ export interface PerfLastTurn {
   cachedTokens?: number;
   cacheCreationTokens?: number;
   iterations: number;
+}
+
+export interface CacheStatsView {
+  providerHits: number;
+  providerMisses: number;
+  promptHits: number;
+  promptMisses: number;
+  toolRegistryHits: number;
+  toolRegistryMisses: number;
+  toolResultHits: number;
+  toolResultMisses: number;
+  summaryHits: number;
+  summaryMisses: number;
+  queryCacheHits: number;
+  queryCacheMisses: number;
+  totalHits: number;
+  totalMisses: number;
+  hitRate: number;
+}
+
+export interface PerfReport {
+  generatedAt: number;
+  version: string;
+  lastTurn: PerfLastTurn | null;
+  history: PerfLastTurn[];
+  cacheStats: CacheStatsView;
 }
 
 export interface BackgroundTaskView {

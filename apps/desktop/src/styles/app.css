@@ -2825,3 +2825,55 @@ body.dots-talk .dot--speaking .dot-mouth {
     grid-template-columns: 1fr;
   }
 }
+
+.doctor-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.doctor-section-head .doctor-section-title {
+  margin: 0 0 8px;
+}
+
+.doctor-perf-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.doctor-subtitle {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.doctor-perf-hint {
+  margin: 0 0 6px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.doctor-perf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.doctor-perf-table th,
+.doctor-perf-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.doctor-perf-table thead th {
+  color: var(--text-3);
+  font-weight: 600;
+}

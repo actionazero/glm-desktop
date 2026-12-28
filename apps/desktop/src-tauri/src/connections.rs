@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -178,7 +179,13 @@ pub struct ConnectionManager {
     rate_interval: Duration,
     /// Surcharge mémoire réservée aux tests (jamais utilisée en production).
     tokens_override: std::sync::Mutex<HashMap<String, StoredToken>>,
+    /// Génération des outils exposés : incrémentée à chaque mutation d'état.
+    tool_specs_generation: Arc<AtomicU64>,
+    /// Cache court des spécifications d'outils (évite le trousseau à chaque tour).
+    tool_specs_cache: std::sync::Mutex<ToolSpecsCache>,
 }
+
+type ToolSpecsCache = Option<(u64, Instant, Vec<(ConnectorId, Capability)>)>;
 
 struct WhatsAppGateway {
     child: tokio::process::Child,
@@ -294,7 +301,21 @@ impl ConnectionManager {
             whatsapp_pending: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             rate_interval,
             tokens_override: std::sync::Mutex::new(HashMap::new()),
+            tool_specs_generation: Arc::new(AtomicU64::new(0)),
+            tool_specs_cache: std::sync::Mutex::new(None),
         }
+    }
+
+    fn touch_tool_specs(&self) {
+        self.tool_specs_generation.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut cache) = self.tool_specs_cache.lock() {
+            *cache = None;
+        }
+    }
+
+    /// Compteur de génération des outils exposés (invalidation de cache).
+    pub fn tool_specs_generation(&self) -> u64 {
+        self.tool_specs_generation.load(Ordering::Relaxed)
     }
 
     #[cfg(test)]
@@ -302,6 +323,7 @@ impl ConnectionManager {
         if let Ok(mut map) = self.tokens_override.lock() {
             map.insert(id.as_str().to_string(), token);
         }
+        self.touch_tool_specs();
     }
 
     fn token(&self, id: ConnectorId) -> Option<StoredToken> {
@@ -465,10 +487,12 @@ impl ConnectionManager {
         self.db
             .update_connection_config(id.as_str(), &raw)
             .map_err(|error| error.to_string())?;
+        self.touch_tool_specs();
         self.get(id)
     }
 
     pub fn set_enabled(&self, id: ConnectorId, enabled: bool) -> Result<(), String> {
+        self.touch_tool_specs();
         self.db
             .set_connection_enabled(id.as_str(), enabled)
             .map_err(|error| error.to_string())?;
@@ -509,6 +533,7 @@ impl ConnectionManager {
                 "Envoi désactivé (lecture seule)"
             },
         );
+        self.touch_tool_specs();
         Ok(())
     }
 
@@ -524,6 +549,7 @@ impl ConnectionManager {
         let _ = self
             .db
             .add_connection_log(id.as_str(), "info", "Secret enregistré");
+        self.touch_tool_specs();
         Ok(())
     }
 
@@ -554,6 +580,7 @@ impl ConnectionManager {
         let _ = self
             .db
             .add_connection_log(id.as_str(), "info", "Déconnecté");
+        self.touch_tool_specs();
         Ok(())
     }
 
@@ -567,6 +594,7 @@ impl ConnectionManager {
         let _ = self
             .db
             .add_connection_log(id.as_str(), "info", "Données de sync purgées");
+        self.touch_tool_specs();
         Ok(())
     }
 
@@ -598,6 +626,7 @@ impl ConnectionManager {
             .map(|record| record.retry_count.max(0) as u32 + 1)
             .unwrap_or(1);
         let next_retry_at = glm_memory::now_ms() + retry_delay_secs(retry_count) as i64 * 1000;
+        self.touch_tool_specs();
         let _ = self.db.set_connection_failure(
             id.as_str(),
             &clean,
@@ -626,6 +655,7 @@ impl ConnectionManager {
     }
 
     fn record_success(&self, id: ConnectorId, identity: Option<String>, log: bool) {
+        self.touch_tool_specs();
         let _ = self.db.set_connection_healthy(id.as_str(), true);
         if let Some(identity) = identity.filter(|value| !value.trim().is_empty()) {
             let identity = identity.chars().take(160).collect::<String>();
@@ -1168,25 +1198,36 @@ impl ConnectionManager {
     }
 
     pub fn tool_specs(&self) -> Vec<(ConnectorId, Capability)> {
-        let mut specs = Vec::new();
-        let Ok(views) = self.list() else {
-            return specs;
-        };
-        for view in views {
-            let Some(id) = ConnectorId::from_str(&view.id) else {
-                continue;
-            };
-            if view.status != "connected" || !view.enabled {
-                continue;
+        const CACHE_TTL: Duration = Duration::from_secs(2);
+        let generation = self.tool_specs_generation.load(Ordering::Relaxed);
+        if let Ok(cache) = self.tool_specs_cache.lock() {
+            if let Some((cached_generation, inserted, specs)) = cache.as_ref() {
+                if *cached_generation == generation && inserted.elapsed() <= CACHE_TTL {
+                    return specs.clone();
+                }
             }
-            for capability in id.capabilities() {
-                // Lecture seule par défaut : les outils d'envoi n'apparaissent
-                // qu'après activation explicite du toggle « permettre l'envoi ».
-                if capability.requires_approval() && !view.send_allowed {
+        }
+        let mut specs = Vec::new();
+        if let Ok(views) = self.list() {
+            for view in views {
+                let Some(id) = ConnectorId::from_str(&view.id) else {
+                    continue;
+                };
+                if view.status != "connected" || !view.enabled {
                     continue;
                 }
-                specs.push((id, *capability));
+                for capability in id.capabilities() {
+                    // Lecture seule par défaut : les outils d'envoi n'apparaissent
+                    // qu'après activation explicite du toggle « permettre l'envoi ».
+                    if capability.requires_approval() && !view.send_allowed {
+                        continue;
+                    }
+                    specs.push((id, *capability));
+                }
             }
+        }
+        if let Ok(mut cache) = self.tool_specs_cache.lock() {
+            *cache = Some((generation, Instant::now(), specs.clone()));
         }
         specs
     }
@@ -1271,6 +1312,7 @@ impl ConnectionManager {
         let manager_app = app.clone();
         let db = self.db.clone();
         let pending = self.whatsapp_pending.clone();
+        let specs_generation = self.tool_specs_generation.clone();
         tokio::spawn(async move {
             use tokio::io::{AsyncBufReadExt, BufReader};
             let mut lines = BufReader::new(stdout).lines();
@@ -1321,6 +1363,7 @@ impl ConnectionManager {
                     let status = value.get("status").and_then(Value::as_str).unwrap_or("");
                     if status == "connected" {
                         connected.store(true, std::sync::atomic::Ordering::Relaxed);
+                        specs_generation.fetch_add(1, Ordering::Relaxed);
                         let _ = db.set_connection_healthy("whatsapp", false);
                         let _ = db.add_connection_log("whatsapp", "success", "Appairé");
                     } else if status == "error" {
@@ -1339,6 +1382,7 @@ impl ConnectionManager {
                         let _ = db.add_connection_log("whatsapp", "error", message);
                     } else if status == "disconnected" {
                         connected.store(false, std::sync::atomic::Ordering::Relaxed);
+                        specs_generation.fetch_add(1, Ordering::Relaxed);
                     }
                 }
             }
@@ -1353,6 +1397,7 @@ impl ConnectionManager {
                 );
             }
         });
+        self.touch_tool_specs();
         Ok(())
     }
 
@@ -1364,6 +1409,7 @@ impl ConnectionManager {
                 .connected
                 .store(false, std::sync::atomic::Ordering::Relaxed);
         }
+        self.touch_tool_specs();
     }
 }
 

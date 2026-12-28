@@ -2,6 +2,51 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.47.0] — 2026-12-28
+
+### Modifié
+- **Fast Core III — réseau** : feature `http2` de `reqwest` activée (ALPN, multiplexage, HPACK,
+  fenêtres adaptatives, keep-alive ping, TCP keepalive) ; commande `prewarm_provider` avec
+  anti-rebond de 30 s appelée à la sélection d'un modèle pour négocier TLS/HTTP/2 et remplir le
+  pool de connexions avant le premier message.
+- **Parité Task Engine / sous-agents** : `parallel_safe_segments` exécute les lectures sûres par
+  segments après une écriture ; les sous-agents utilisent les approbations groupées
+  (`request_group_approval`) et la portée « modifications du dossier » limitée au worktree.
+- **Caches sans coût caché** : générations MCP/connecteurs pour `cached_definitions`, cache court
+  de `tool_specs` sans accès au trousseau, empreinte provider limitée aux réglages du protocole,
+  vérification de l'empreinte du résumé avant clonage des messages anciens, cache de requêtes
+  mémoire/RAG (TTL 15 s) et compteurs de réussite des caches locaux.
+- **Flux et contexte** : `LineBuffer` en octets pour SSE/NDJSON (OpenAI, Anthropic, Google,
+  Ollama) ; estimation incrémentale des tokens de contexte (messages, résultats d'outils,
+  compaction, définitions) au lieu d'un recalcul complet à chaque tour.
+- **Outils** : pré-sélection par intention au premier tour (`initial_names_for_query`) — socle
+  minimal + code/web/RAG/consult selon la demande, `search_tools` en filet de sécurité ;
+  désactivation par `agent.toolPreselect=false` ou `GLM_DISABLE_TOOL_PRESELECT=1`.
+- **Télémétrie comparative** : `perf_report` et `perf_export` (JSON/CSV), historique borné à
+  20 tours (`perf.history`), section Doctor enrichie (caches locaux, comparaison A/B des deux
+  derniers tours, historique, copie JSON et export CSV).
+- **Latence** : persistance SQLite du streaming toutes les 2,5 s uniquement si le contenu a changé,
+  `perf.lastTurn` non réécrit à l'identique, préchargement au démarrage du registre d'outils et du
+  prompt statique de la session la plus récente.
+
+### Vérifié
+- `cargo test --workspace` : **826 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (433 tests) OK ;
+  `pnpm e2e` (92 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.47.0-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à compléter) ;
+- `GLM-Desktop_2.47.0_amd64.AppImage` (taille à compléter, SHA256 à compléter) ;
+- `glm-desktop-2.47.0.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter, taille et
+  SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.47.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et signatures
+  GPG `.asc` ; release GitHub `v2.47.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.47.0-1 (à compléter).
+
 ## [2.46.0] — 2026-12-28
 
 ### Modifié

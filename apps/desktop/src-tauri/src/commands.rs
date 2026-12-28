@@ -147,24 +147,98 @@ async fn system_prompt_parts_async(
     state: &AppState,
     session_id: &str,
 ) -> Result<(String, String, Vec<UserMemory>, Vec<RagSource>), String> {
+    const QUERY_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(15);
     let db = state.db.as_ref();
     let query = last_user_content(db, session_id);
     let recall = should_inject_user_memory(db);
     let auto_rag = crate::documents::auto_rag_enabled(db);
-    let memory_future = async {
-        if recall {
-            crate::memory::recall_user_memories(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT)
-                .await
+
+    // Cache court par requête : deux générations ou un rejeu sur la même
+    // demande évitent un second rappel sémantique et une seconde recherche RAG.
+    let mut recall_hit = false;
+    let cached_memories = if recall && !query.trim().is_empty() {
+        let hit = state.recall_cache.lock().ok().and_then(|cache| {
+            cache.get(&query).and_then(|entry| {
+                (entry.inserted.elapsed() <= QUERY_CACHE_TTL).then(|| entry.value.clone())
+            })
+        });
+        recall_hit = hit.is_some();
+        hit
+    } else {
+        None
+    };
+    if recall {
+        if recall_hit {
+            crate::state::CacheCounters::inc(&state.cache_counters.query_cache_hits);
         } else {
-            Vec::new()
+            crate::state::CacheCounters::inc(&state.cache_counters.query_cache_misses);
         }
+    }
+    let mut rag_hit = false;
+    let cached_rag = if auto_rag && !query.trim().is_empty() {
+        let hit = state.rag_cache.lock().ok().and_then(|cache| {
+            cache.get(&query).and_then(|entry| {
+                (entry.inserted.elapsed() <= QUERY_CACHE_TTL).then(|| entry.value.clone())
+            })
+        });
+        rag_hit = hit.is_some();
+        hit
+    } else {
+        None
+    };
+    if auto_rag {
+        if rag_hit {
+            crate::state::CacheCounters::inc(&state.cache_counters.query_cache_hits);
+        } else {
+            crate::state::CacheCounters::inc(&state.cache_counters.query_cache_misses);
+        }
+    }
+
+    let memory_future = async {
+        if !recall {
+            return Vec::new();
+        }
+        if let Some(cached) = cached_memories {
+            return cached;
+        }
+        let memories =
+            crate::memory::recall_user_memories(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT)
+                .await;
+        if let Ok(mut cache) = state.recall_cache.lock() {
+            if cache.len() >= 128 {
+                cache.clear();
+            }
+            cache.insert(
+                query.clone(),
+                crate::state::QueryCacheEntry {
+                    inserted: std::time::Instant::now(),
+                    value: memories.clone(),
+                },
+            );
+        }
+        memories
     };
     let rag_future = async {
-        if auto_rag {
-            crate::documents::auto_rag_lookup(db, &query).await
-        } else {
-            (String::new(), Vec::new())
+        if !auto_rag {
+            return (String::new(), Vec::new());
         }
+        if let Some(cached) = cached_rag {
+            return cached;
+        }
+        let (block, sources) = crate::documents::auto_rag_lookup(db, &query).await;
+        if let Ok(mut cache) = state.rag_cache.lock() {
+            if cache.len() >= 128 {
+                cache.clear();
+            }
+            cache.insert(
+                query.clone(),
+                crate::state::QueryCacheEntry {
+                    inserted: std::time::Instant::now(),
+                    value: (block.clone(), sources.clone()),
+                },
+            );
+        }
+        (block, sources)
     };
     let (memories, (auto_rag_block, rag_sources)) = tokio::join!(memory_future, rag_future);
     let static_prompt = static_system_prompt_cached(state, session_id)?;
@@ -227,6 +301,7 @@ fn static_prompt_fingerprint(db: &glm_memory::Db, session_id: &str) -> Result<u6
     for key in [
         "agent.effort",
         crate::tool_router::SETTING_KEY,
+        crate::tool_router::PRESELECT_KEY,
         crate::commands_settings::WORKING_DIR_KEY,
     ] {
         key.hash(&mut hasher);
@@ -236,9 +311,12 @@ fn static_prompt_fingerprint(db: &glm_memory::Db, session_id: &str) -> Result<u6
             .unwrap_or_default()
             .hash(&mut hasher);
     }
-    std::env::var("GLM_DISABLE_TOOL_ROUTER")
-        .unwrap_or_default()
-        .hash(&mut hasher);
+    for variable in ["GLM_DISABLE_TOOL_ROUTER", "GLM_DISABLE_TOOL_PRESELECT"] {
+        variable.hash(&mut hasher);
+        std::env::var(variable)
+            .unwrap_or_default()
+            .hash(&mut hasher);
+    }
     let cwd = db
         .get_setting(crate::commands_settings::WORKING_DIR_KEY)
         .ok()
@@ -277,10 +355,12 @@ fn static_system_prompt_cached(state: &AppState, session_id: &str) -> Result<Str
     if let Ok(cache) = state.static_prompt_cache.lock() {
         if let Some((cached, prompt)) = cache.get(session_id) {
             if *cached == fingerprint {
+                crate::state::CacheCounters::inc(&state.cache_counters.prompt_hits);
                 return Ok((**prompt).clone());
             }
         }
     }
+    crate::state::CacheCounters::inc(&state.cache_counters.prompt_misses);
     let prompt = build_static_system_prompt(&state.db, session_id)?;
     if let Ok(mut cache) = state.static_prompt_cache.lock() {
         if cache.len() >= 128 && !cache.contains_key(session_id) {
@@ -292,6 +372,11 @@ fn static_system_prompt_cached(state: &AppState, session_id: &str) -> Result<Str
         );
     }
     Ok(prompt)
+}
+
+/// Précharge le prompt statique d'une session dans le cache (démarrage).
+pub(crate) fn prewarm_static_prompt(state: &AppState, session_id: &str) {
+    let _ = static_system_prompt_cached(state, session_id);
 }
 
 /// Préfixe système stable : persona, consignes agentiques, instructions du
@@ -2085,18 +2170,6 @@ pub fn resolve_tool_approval(
             Ok(())
         }
         None => Err("Demande d'approbation introuvable.".into()),
-    }
-}
-
-/// Dernières métriques de performance du tour de chat (`perf.lastTurn`).
-#[tauri::command(async)]
-pub fn perf_last_turn(state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
-    let raw = state.db.get_setting("perf.lastTurn").map_err(failure)?;
-    match raw {
-        Some(raw) if !raw.trim().is_empty() => serde_json::from_str::<serde_json::Value>(&raw)
-            .map(Some)
-            .map_err(failure),
-        _ => Ok(None),
     }
 }
 

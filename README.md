@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.47.0 — Fast Core III** : **parité complète Task Engine / sous-agents** (parallélisme par segments et approbations groupées hors du chat), **HTTP/2** (multiplexage + HPACK) et **préchauffage des connexions providers** à la sélection du modèle, **caches locaux sans coût caché** (compteurs de génération MCP/connecteurs, spécifications d’outils mises en cache sans accès au trousseau, empreinte de résumé vérifiée avant clonage, cache court des requêtes mémoire/RAG), **parseurs SSE/NDJSON en octets** et **comptage de tokens incrémental**, **pré-sélection des outils par intention** (`agent.toolPreselect`, réglage pour revenir aux 15 outils), **télémétrie comparative** dans Doctor (historique des 20 derniers tours, taux de réussite des caches locaux, comparaison A/B, export JSON/CSV), **persistance SQLite du streaming allégée**, préchargement du registre et du prompt au démarrage.
+>
 > **Nouveautés 2.46.0 — Fast Core II** : **cache provider/clés** (Secret Service lu une seule fois par provider, invalidation à la modification), **zéro-copie** de l’historique et des outils (`Arc` partagé entre les tours et les tentatives du chat, du Task Engine et des sous-agents), **cache du prompt statique** (empreinte bots/réglages/`AGENTS.md`) et **du registre d’outils**, **cache de conversation Anthropic** (derniers messages, dans la limite de 4 points) et **tokens mis en cache** remontés pour Anthropic, OpenAI-compatible et Gemini, **résumé d’historique non bloquant** (compaction déterministe immédiate, résumé LLM en arrière-plan, mis en cache par empreinte), **approbations groupées** et **modifications du dossier pour la session**, **parallélisme par segments** après une écriture, **cache `grep_search` / `list_directory` / `git diff` / `git status`** et **panneau Performance dans Doctor** (préparation, trousseau, approbations, premier token, LLM, outils, tokens, cache, appels).
 >
 > **Nouveautés 2.45.0 — Fast Core** : **pool HTTP partagé** keep-alive/TCP_NODELAY pour tous les providers, **préfixe système strictement stable** avec contexte dynamique déplacé dans le dernier message utilisateur et `cache_control` éphémère Anthropic, **socle réduit à 15 outils** (le reste via `search_tools`), **échec rapide** des outils sur erreur déterministe, **parallélisation partielle** des lectures d’un même tour, **recherches mémoire/auto-RAG et découverte d’outils lancées en parallèle**, **cache de lecture** par fichier (mtime/taille), **compaction déterministe** à chaque tour d’outils, **streaming par lots** et **télémétrie** `perf.lastTurn` / `GLM_PERF`.
@@ -220,7 +222,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,2 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.46.0 · 36 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.47.0 · 36 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -262,13 +264,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.46.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.46.0
+pkexec pacman -U glm-desktop-2.47.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.47.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.46.0_amd64.AppImage
-./GLM-Desktop_2.46.0_amd64.AppImage
+chmod +x GLM-Desktop_2.47.0_amd64.AppImage
+./GLM-Desktop_2.47.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -298,8 +300,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.46.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.46.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.47.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.47.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

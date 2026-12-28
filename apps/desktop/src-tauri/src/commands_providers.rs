@@ -230,18 +230,24 @@ fn provider_fingerprint(db: &glm_memory::Db, provider: &Provider) -> u64 {
     provider.base_url.hash(&mut hasher);
     provider.enabled.hash(&mut hasher);
     provider.updated_at.hash(&mut hasher);
-    for key in [
-        "providers.cloudEnabled".to_string(),
-        "ollama.numCtx".to_string(),
-        format!("ollama.numCtx.{}", provider.id),
-        "ollama.keepAlive".to_string(),
-        "ollama.speculativeEnabled".to_string(),
-        "ollama.speculativeDraftModel".to_string(),
-        format!("ollama.speculativeDraftModel.{}", provider.id),
-        "ollama.speculativeDraftTokens".to_string(),
-        format!("ollama.speculativeDraftTokens.{}", provider.id),
-        "ollama.speculativeAliases".to_string(),
-    ] {
+    // Les providers cloud ne dépendent que de l'opt-in cloud ; les réglages
+    // Ollama ne sont lus que pour un provider Ollama (une seule lecture SQLite
+    // au lieu d'une douzaine sur le chemin chaud des tâches cloud).
+    let mut keys = vec!["providers.cloudEnabled".to_string()];
+    if provider.protocol == "ollama" {
+        keys.extend([
+            "ollama.numCtx".to_string(),
+            format!("ollama.numCtx.{}", provider.id),
+            "ollama.keepAlive".to_string(),
+            "ollama.speculativeEnabled".to_string(),
+            "ollama.speculativeDraftModel".to_string(),
+            format!("ollama.speculativeDraftModel.{}", provider.id),
+            "ollama.speculativeDraftTokens".to_string(),
+            format!("ollama.speculativeDraftTokens.{}", provider.id),
+            "ollama.speculativeAliases".to_string(),
+        ]);
+    }
+    for key in keys {
         key.hash(&mut hasher);
         db.get_setting(&key)
             .ok()
@@ -249,9 +255,11 @@ fn provider_fingerprint(db: &glm_memory::Db, provider: &Provider) -> u64 {
             .unwrap_or_default()
             .hash(&mut hasher);
     }
-    std::env::var("GLM_DISABLE_SPECULATIVE_DECODING")
-        .unwrap_or_default()
-        .hash(&mut hasher);
+    if provider.protocol == "ollama" {
+        std::env::var("GLM_DISABLE_SPECULATIVE_DECODING")
+            .unwrap_or_default()
+            .hash(&mut hasher);
+    }
     hasher.finish()
 }
 
@@ -295,10 +303,12 @@ fn resolve_provider_cached_inner(
     if let Ok(cache) = state.provider_cache.lock() {
         if let Some(entry) = cache.get(provider_id) {
             if entry.fingerprint == fingerprint {
+                crate::state::CacheCounters::inc(&state.cache_counters.provider_hits);
                 return Ok(entry.provider.clone());
             }
         }
     }
+    crate::state::CacheCounters::inc(&state.cache_counters.provider_misses);
     let config = provider_config(&state.db, &stored, ollama_num_ctx(&state.db, &stored.id))?;
     let built = provider::build(&config);
     if let Ok(mut cache) = state.provider_cache.lock() {
@@ -524,6 +534,39 @@ pub async fn delete_provider(
     state.invalidate_provider_cache(&provider_id);
     secrets::delete(&provider_id)?;
     Ok(())
+}
+
+/// Préchauffe la connexion du provider (résolution en cache + requête légère
+/// `/models`) pour négocier TLS/HTTP/2 et remplir le pool keep-alive avant le
+/// premier message. Anti-rebond de 30 s par provider.
+#[tauri::command]
+pub async fn prewarm_provider(
+    state: State<'_, AppState>,
+    provider_id: String,
+) -> Result<bool, String> {
+    const MIN_INTERVAL: Duration = Duration::from_secs(30);
+    {
+        let Ok(mut times) = state.prewarm_times.lock() else {
+            return Ok(false);
+        };
+        if let Some(previous) = times.get(&provider_id) {
+            if previous.elapsed() < MIN_INTERVAL {
+                return Ok(false);
+            }
+        }
+        times.insert(provider_id.clone(), Instant::now());
+        if times.len() > 32 {
+            times.retain(|_, at| at.elapsed() < MIN_INTERVAL);
+        }
+    }
+    let Ok(provider) = resolve_provider_cached(&state, &provider_id) else {
+        return Ok(false);
+    };
+    let warmed = tokio::time::timeout(Duration::from_secs(6), provider.test_connection())
+        .await
+        .map(|result| result.is_ok())
+        .unwrap_or(false);
+    Ok(warmed)
 }
 
 #[tauri::command]

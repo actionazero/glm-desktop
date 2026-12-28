@@ -1179,6 +1179,35 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.47.0 — Fast Core III : HTTP/2, parité Task Engine, caches sans coût caché et télémétrie A/B
+
+- **Réseau** : `glm-llm` active la feature `http2` de `reqwest` ; `shared_http_client()` configure
+  HTTP/2 adaptatif, keep-alive ping et TCP keepalive (repli HTTP/1.1 automatique). Le provider
+  sélectionné est préchauffé en arrière-plan (`prewarm_provider`, anti-rebond 30 s) pour négocier
+  TLS/HTTP/2 et remplir le pool avant le premier message.
+- **Parité Task Engine / sous-agents** : `task_engine::parallel_safe_segments` découpe les lots en
+  suites contiguës de lectures sûres exécutées en parallèle ; les sous-agents utilisent
+  `request_group_approval` et la portée dossier pour les écritures sûres du worktree.
+- **Caches sans coût caché** : générations `McpManager::generation()` et
+  `ConnectionManager::tool_specs_generation()`, cache court de `tool_specs` (2 s, sans
+  `secret-tool` à chaque tour), empreinte provider limitée aux réglages du protocole, empreinte du
+  résumé vérifiée avant clonage des messages anciens, cache de requêtes mémoire/RAG (TTL 15 s,
+  128 entrées). Compteurs cumulés exposés par `perf_report`.
+- **Flux** : `LineBuffer` (octets, lignes SSE/NDJSON) remplace les buffers `String` drainés ligne par
+  ligne dans OpenAI, Anthropic, Google et Ollama ; le chat maintient une estimation incrémentale des
+  tokens de contexte (messages, résultats d'outils, compaction, définitions).
+- **Outils** : `initial_names_for_query` expose un socle minimal + les outils code/web/RAG/consult
+  détectés par intention, `search_tools` restant le filet ; `agent.toolPreselect=false` ou
+  `GLM_DISABLE_TOOL_PRESELECT=1` restaure les 15 outils cœur.
+- **Télémétrie** : `commands_perf.rs` (`perf_report`, `perf_export` JSON/CSV) conserve les 20
+  derniers tours (`perf.history`), expose les taux de réussite des caches locaux et permet une
+  comparaison A/B des deux derniers tours dans Doctor.
+- **Latence** : persistance SQLite du streaming toutes les 2,5 s seulement si le texte a changé,
+  `perf.lastTurn` non réécrit à l'identique, préchargement du registre d'outils et du prompt statique
+  au démarrage.
+- **Qualité et release** : 826 tests Rust, 433 tests Vitest, 92 tests E2E, SBOM CycloneDX 1.5,
+  installation et preuves reportées dans `docs/CHANGELOG.md`.
+
 ## 2.46.0 — Fast Core II : cache provider, zéro-copie, cache conversation et approbations groupées
 
 - **Providers** : `resolve_provider_cached` met en cache les clients construits dans

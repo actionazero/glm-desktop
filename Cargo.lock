@@ -1828,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "glm-core",
  "serde",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "glm-cli"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1862,7 +1862,7 @@ dependencies = [
 
 [[package]]
 name = "glm-connect"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
@@ -1877,7 +1877,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "age",
  "async-trait",
@@ -1941,7 +1941,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1955,7 +1955,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1986,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "glm-meter"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "glm-agents",
  "reqwest 0.12.28",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "glm-plugins"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "glm-core",
  "glm-mcp",
@@ -2011,7 +2011,7 @@ dependencies = [
 
 [[package]]
 name = "glm-server"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2030,7 +2030,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "reqwest 0.12.28",
  "scraper",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "2.46.0"
+version = "2.47.0"
 dependencies = [
  "serde",
 ]
@@ -2125,6 +2125,25 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "h2"
+version = "0.4.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap 2.14.2",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -2283,7 +2302,9 @@ checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "h2",
  "http",
  "http-body",
  "httparse",
@@ -4016,6 +4037,7 @@ dependencies = [
  "futures-channel",
  "futures-core",
  "futures-util",
+ "h2",
  "http",
  "http-body",
  "http-body-util",
@@ -5371,6 +5393,7 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "futures-util",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]

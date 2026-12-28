@@ -11,7 +11,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::provider::{
-    trim_trailing_slash, ChatStream, ModelInfo, Protocol, Provider, ProviderHealth,
+    trim_trailing_slash, ChatStream, LineBuffer, ModelInfo, Protocol, Provider, ProviderHealth,
 };
 use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
@@ -168,7 +168,7 @@ impl AnthropicProvider {
         }
 
         let mut stream = response.bytes_stream();
-        let mut buffer = String::new();
+        let mut buffer = LineBuffer::default();
         let mut usage = Usage::default();
         let mut tools: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
         let mut finished = false;
@@ -191,10 +191,8 @@ impl AnthropicProvider {
                             return Err(error.into());
                         }
                     };
-                    buffer.push_str(&String::from_utf8_lossy(&bytes));
-                    while let Some(position) = buffer.find('\n') {
-                        let line: String = buffer.drain(..=position).collect();
-                        let line = line.trim();
+                    buffer.push(&bytes);
+                    while let Some(line) = buffer.next_line() {
                         let Some(payload) = line.strip_prefix("data:") else {
                             continue;
                         };

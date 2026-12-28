@@ -189,4 +189,22 @@ mod tests {
         assert_eq!(value["type"], "done");
         assert_eq!(value["usage"]["promptTokens"], 12);
     }
+
+    #[test]
+    fn line_buffer_reassembles_split_utf8_lines() {
+        let mut buffer = crate::provider::LineBuffer::default();
+        let payload = "data: {\"texte\":\"été\"}\n\ndata: [DONE]\nreste";
+        for chunk in payload.as_bytes().chunks(5) {
+            buffer.push(chunk);
+        }
+        let mut lines = Vec::new();
+        while let Some(line) = buffer.next_line() {
+            lines.push(line);
+        }
+        assert_eq!(lines[0], "data: {\"texte\":\"été\"}");
+        assert_eq!(lines[1], "");
+        assert_eq!(lines[2], "data: [DONE]");
+        assert_eq!(buffer.take_remainder().as_deref(), Some("reste"));
+        assert!(buffer.take_remainder().is_none());
+    }
 }

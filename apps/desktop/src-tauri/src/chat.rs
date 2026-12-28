@@ -29,7 +29,7 @@ pub const EVENT_TOOL: &str = "chat://tool";
 pub const EVENT_APPROVAL: &str = "chat://approval";
 pub const EVENT_BUDGET: &str = "chat://budget";
 
-const FLUSH_INTERVAL: Duration = Duration::from_millis(900);
+const FLUSH_INTERVAL: Duration = Duration::from_millis(2_500);
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(300);
 const COMPACTION_KEEP_TOOL_RESULTS: usize = 6;
 const COMPACTION_CHARS: usize = 700;
@@ -192,7 +192,8 @@ struct ErrorPayload {
 }
 
 /// Élément d'un lot nécessitant une approbation groupée.
-type GroupApprovalEntry<'a> = (&'a ToolCall, &'a tools::ToolSpec, Option<(String, String)>);
+pub(crate) type GroupApprovalEntry<'a> =
+    (&'a ToolCall, &'a tools::ToolSpec, Option<(String, String)>);
 
 /// Appel en attente d'approbation avec son indice dans le lot.
 type IndexedApprovalEntry<'a> = (
@@ -289,12 +290,25 @@ pub fn start_generation<R: Runtime>(
         .cloned()
         .collect();
     let routing_enabled = crate::tool_router::routing_enabled(&db);
-    let mut selected_names = crate::tool_router::initial_names(&registry, routing_enabled);
+    let preselect_enabled = crate::tool_router::preselect_enabled(&db);
+    let initial_query = conversation
+        .iter()
+        .rev()
+        .find(|message| message.role == Role::User)
+        .map(|message| message.content.clone())
+        .unwrap_or_default();
+    let mut selected_names = crate::tool_router::initial_names_for_query(
+        &registry,
+        routing_enabled,
+        preselect_enabled,
+        &initial_query,
+    );
     eprintln!(
-        "GLM_TOOLS_EXPOSED {} sur {} (routing={} {})",
+        "GLM_TOOLS_EXPOSED {} sur {} (routing={} preselect={} {})",
         selected_names.len(),
         registry.len(),
         if routing_enabled { "on" } else { "off" },
+        if preselect_enabled { "on" } else { "off" },
         crate::tool_router::selection_summary(&selected_names)
     );
     // Paramètres de génération propres au bot (défauts neutres si absents).
@@ -358,8 +372,35 @@ pub fn start_generation<R: Runtime>(
         // est utile, tourne en arrière-plan et ne bloque jamais le premier token.
         let max_history_tokens = budget.effective_tokens();
         let history_tokens_before = conversation_tokens(&conversation);
-        let summary_candidate =
-            older_messages_to_summarize(&conversation, history_tokens_before, max_history_tokens);
+        // Vérifie l'empreinte du résumé avant de cloner les messages anciens :
+        // une conversation déjà résumée ne paie ni allocation ni appel.
+        let summary_candidate = match older_summary_fingerprint(
+            &conversation,
+            history_tokens_before,
+            max_history_tokens,
+        ) {
+            Some(fingerprint) => {
+                let key = summary_fingerprint_key(&session_id);
+                let cached = db
+                    .get_setting(&key)
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    .is_some_and(|value| value == fingerprint);
+                if cached {
+                    crate::state::CacheCounters::inc(&state.cache_counters.summary_hits);
+                    Vec::new()
+                } else {
+                    crate::state::CacheCounters::inc(&state.cache_counters.summary_misses);
+                    older_messages_to_summarize(
+                        &conversation,
+                        history_tokens_before,
+                        max_history_tokens,
+                    )
+                }
+            }
+            None => Vec::new(),
+        };
         compact_history_deterministically(Arc::make_mut(&mut conversation), max_history_tokens);
         if !summary_candidate.is_empty() {
             let summary_provider = crate::llm_meter::metered_provider(
@@ -394,6 +435,9 @@ pub fn start_generation<R: Runtime>(
                 .map(|spec| spec.definition.clone())
                 .collect(),
         );
+        let mut context_tokens_est =
+            conversation_tokens(&conversation) + tool_definitions.len() * 160;
+        let mut last_persisted_chars = 0usize;
         // Politique stricte : un résultat marqué impose une approbation
         // explicite pour le prochain outil d'écriture.
         let mut injection_pending = false;
@@ -414,16 +458,12 @@ pub fn start_generation<R: Runtime>(
                 exhausted = true;
                 break;
             }
-            inject_subagent_reports(
+            let injected_tokens = inject_subagent_reports(
                 Arc::make_mut(&mut conversation),
                 state.take_subagent_reports(&session_id),
             );
-            let context_tokens: usize = conversation
-                .iter()
-                .map(|message| estimate_tokens(&message.content))
-                .sum::<usize>()
-                .saturating_add(tool_definitions.len() * 160);
-            max_context_tokens = max_context_tokens.max(context_tokens);
+            context_tokens_est = context_tokens_est.saturating_add(injected_tokens);
+            max_context_tokens = max_context_tokens.max(context_tokens_est);
             let llm_started = Instant::now();
             let mut receiver = match crate::resilience::retry_llm_chat_shared(
                 provider.as_ref(),
@@ -495,7 +535,11 @@ pub fn start_generation<R: Runtime>(
                             );
                         }
                         if last_flush.elapsed() >= FLUSH_INTERVAL {
-                            persist(&db, &assistant_id, &content, &reasoning, None);
+                            let chars = content.len().saturating_add(reasoning.len());
+                            if chars != last_persisted_chars {
+                                persist(&db, &assistant_id, &content, &reasoning, None);
+                                last_persisted_chars = chars;
+                            }
                             last_flush = Instant::now();
                         }
                     }
@@ -595,6 +639,17 @@ pub fn start_generation<R: Runtime>(
                 iteration_text.clone(),
                 calls.clone(),
             ));
+            context_tokens_est = context_tokens_est
+                .saturating_add(estimate_tokens(&iteration_text))
+                .saturating_add(
+                    calls
+                        .iter()
+                        .map(|call| {
+                            estimate_tokens(&call.name)
+                                + estimate_tokens(&call.arguments.to_string())
+                        })
+                        .sum::<usize>(),
+                );
 
             let tools_started = Instant::now();
             let discovery_task = if calls.iter().any(|call| call.name == "search_tools") {
@@ -905,7 +960,7 @@ pub fn start_generation<R: Runtime>(
                         }
                     }
                 };
-                record_tool_call(
+                context_tokens_est = context_tokens_est.saturating_add(record_tool_call(
                     &app,
                     &db,
                     &assistant_id,
@@ -919,20 +974,22 @@ pub fn start_generation<R: Runtime>(
                     injection_severity,
                     injection_excerpt.as_deref(),
                     Arc::make_mut(&mut conversation),
-                );
+                ));
             }
             let discovered = match discovery_task {
                 Some(task) => task.await.unwrap_or_default(),
                 None => Vec::new(),
             };
             tools_ms = tools_ms.saturating_add(tools_started.elapsed().as_millis() as u64);
-            compact_observations(
+            let saved_tokens = compact_observations(
                 Arc::make_mut(&mut conversation).as_mut_slice(),
                 COMPACTION_KEEP_TOOL_RESULTS,
             );
+            context_tokens_est = context_tokens_est.saturating_sub(saved_tokens);
 
             if !discovered.is_empty() {
                 let added = discovered.len();
+                let previous_definition_count = tool_definitions.len();
                 for name in discovered {
                     selected_names.insert(name);
                 }
@@ -943,6 +1000,9 @@ pub fn start_generation<R: Runtime>(
                         .map(|spec| spec.definition.clone())
                         .collect(),
                 );
+                context_tokens_est = context_tokens_est
+                    .saturating_sub(previous_definition_count * 160)
+                    .saturating_add(tool_definitions.len() * 160);
                 eprintln!(
                     "GLM_TOOLS_EXPOSED {} sur {} (+{added} découverts)",
                     selected_names.len(),
@@ -1010,6 +1070,10 @@ pub fn start_generation<R: Runtime>(
         }
 
         let perf = serde_json::json!({
+            "at": glm_memory::now_ms(),
+            "sessionId": session_id.clone(),
+            "providerId": provider_id.clone(),
+            "model": model.clone(),
             "totalMs": spawn_started.elapsed().as_millis() as u64,
             "prepMs": prep_ms,
             "keyringMs": keyring_ms,
@@ -1027,7 +1091,7 @@ pub fn start_generation<R: Runtime>(
         });
         let perf_text = perf.to_string();
         eprintln!("GLM_PERF {perf_text}");
-        let _ = db.set_setting("perf.lastTurn", &perf_text);
+        crate::commands_perf::record_turn(&db, perf);
         persist(&db, &assistant_id, &content, &reasoning, Some(total_usage));
         let cost = crate::commands_providers::effective_prices(&model, price_in, price_out).map(
             |(input, output)| {
@@ -1205,6 +1269,24 @@ fn compact_history_deterministically(conversation: &mut Vec<Message>, max_tokens
     changed
 }
 
+/// Nombre de messages non-système anciens à résumer, si le seuil réel (75 %
+/// du budget) est atteint. Ne clone rien.
+fn summary_old_count(conversation: &[Message], total_tokens: usize, max_tokens: usize) -> usize {
+    let threshold = max_tokens.saturating_mul(SUMMARY_TRIGGER_PERCENT) / 100;
+    if total_tokens <= threshold {
+        return 0;
+    }
+    let non_system_len = conversation
+        .iter()
+        .filter(|message| message.role != Role::System)
+        .count();
+    if non_system_len <= 4 {
+        return 0;
+    }
+    let keep = (non_system_len / 3).max(4).min(non_system_len - 1);
+    non_system_len - keep
+}
+
 /// Messages anciens à résumer en arrière-plan lorsque la conversation dépasse
 /// le seuil réel (75 % du budget). Retourne vide sinon.
 fn older_messages_to_summarize(
@@ -1212,26 +1294,19 @@ fn older_messages_to_summarize(
     total_tokens: usize,
     max_tokens: usize,
 ) -> Vec<Message> {
-    let threshold = max_tokens.saturating_mul(SUMMARY_TRIGGER_PERCENT) / 100;
-    if total_tokens <= threshold {
+    let split = summary_old_count(conversation, total_tokens, max_tokens);
+    if split == 0 {
         return Vec::new();
     }
-    let non_system: Vec<Message> = conversation
+    conversation
         .iter()
         .filter(|message| message.role != Role::System)
+        .take(split)
         .cloned()
-        .collect();
-    if non_system.len() <= 4 {
-        return Vec::new();
-    }
-    let keep = (non_system.len() / 3).max(4).min(non_system.len() - 1);
-    let split = non_system.len() - keep;
-    non_system[..split].to_vec()
+        .collect()
 }
 
-/// Empreinte des échanges anciens : le résumé n'est recalculé que lorsqu'ils
-/// changent réellement.
-fn history_summary_fingerprint(messages: &[Message]) -> u64 {
+fn hash_summary_messages<'a>(messages: impl Iterator<Item = &'a Message>) -> u64 {
     let mut hasher = DefaultHasher::new();
     for message in messages {
         let role = match message.role {
@@ -1244,6 +1319,32 @@ fn history_summary_fingerprint(messages: &[Message]) -> u64 {
         message.content.hash(&mut hasher);
     }
     hasher.finish()
+}
+
+/// Empreinte des échanges anciens : le résumé n'est recalculé que lorsqu'ils
+/// changent réellement.
+fn history_summary_fingerprint(messages: &[Message]) -> u64 {
+    hash_summary_messages(messages.iter())
+}
+
+/// Empreinte calculée sans cloner les messages anciens, pour consulter le
+/// cache avant d'allouer l'instantané de résumé.
+fn older_summary_fingerprint(
+    conversation: &[Message],
+    total_tokens: usize,
+    max_tokens: usize,
+) -> Option<String> {
+    let split = summary_old_count(conversation, total_tokens, max_tokens);
+    if split == 0 {
+        return None;
+    }
+    let hash = hash_summary_messages(
+        conversation
+            .iter()
+            .filter(|message| message.role != Role::System)
+            .take(split),
+    );
+    Some(format!("{hash:016x}"))
 }
 
 fn summary_fingerprint_key(session_id: &str) -> String {
@@ -1527,7 +1628,7 @@ fn record_tool_call<R: Runtime>(
     injection_severity: Option<u8>,
     injection_excerpt: Option<&str>,
     conversation: &mut Vec<Message>,
-) {
+) -> usize {
     let arguments = serde_json::to_string(&call.arguments).unwrap_or_default();
     if let Ok(record) = db.add_tool_call(
         assistant_id,
@@ -1544,7 +1645,9 @@ fn record_tool_call<R: Runtime>(
     ) {
         let _ = app.emit(EVENT_TOOL, record);
     }
+    let added = estimate_tokens(result);
     conversation.push(Message::tool_result(call, result.to_string()));
+    added
 }
 
 /// Injecte les rapports finaux de sous-agents comme observation outillée
@@ -1552,7 +1655,8 @@ fn record_tool_call<R: Runtime>(
 fn inject_subagent_reports(
     conversation: &mut Vec<Message>,
     reports: Vec<crate::state::SubagentReport>,
-) {
+) -> usize {
+    let mut added_tokens = 0usize;
     for report in reports {
         let call = ToolCall {
             id: format!("subagent-report-{}", report.id),
@@ -1564,14 +1668,14 @@ fn inject_subagent_reports(
             "Rapport final du sous-agent {} ({}) :\n{}",
             report.id, report.task, report.report
         );
-        conversation.push(Message::tool_result(
-            &call,
-            glm_tools::injection::wrap_untrusted(
-                &format!("rapport du sous-agent {} — {}", report.id, report.task),
-                &raw,
-            ),
-        ));
+        let wrapped = glm_tools::injection::wrap_untrusted(
+            &format!("rapport du sous-agent {} — {}", report.id, report.task),
+            &raw,
+        );
+        added_tokens = added_tokens.saturating_add(estimate_tokens(&wrapped));
+        conversation.push(Message::tool_result(&call, wrapped));
     }
+    added_tokens
 }
 
 fn tool_failure(name: &str, error: &str) -> String {
@@ -1582,7 +1686,7 @@ fn tool_failure(name: &str, error: &str) -> String {
 }
 
 /// Tronque les anciennes observations pour préserver la fenêtre de contexte.
-fn compact_observations(conversation: &mut [Message], keep_recent: usize) {
+fn compact_observations(conversation: &mut [Message], keep_recent: usize) -> usize {
     let indices: Vec<usize> = conversation
         .iter()
         .enumerate()
@@ -1590,12 +1694,14 @@ fn compact_observations(conversation: &mut [Message], keep_recent: usize) {
         .map(|(index, _)| index)
         .collect();
     if indices.len() <= keep_recent {
-        return;
+        return 0;
     }
+    let mut saved_tokens = 0usize;
     let cutoff = indices.len() - keep_recent;
     for index in indices.into_iter().take(cutoff) {
         let length = conversation[index].content.chars().count();
         if length > COMPACTION_CHARS {
+            let before = estimate_tokens(&conversation[index].content);
             let kept: String = conversation[index]
                 .content
                 .chars()
@@ -1603,8 +1709,11 @@ fn compact_observations(conversation: &mut [Message], keep_recent: usize) {
                 .collect();
             conversation[index].content =
                 format!("{kept}\n[… observation ancienne compressée · {length} caractères ]");
+            let after = estimate_tokens(&conversation[index].content);
+            saved_tokens = saved_tokens.saturating_add(before.saturating_sub(after));
         }
     }
+    saved_tokens
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1755,7 +1864,7 @@ pub(crate) async fn request_approval<R: Runtime>(
 /// d'un même lot d'outils. Le bouton « modifications du dossier » n'est
 /// proposé que si tous les appels sont des écritures sûres dans le même
 /// dossier de travail ; les autres portées restent filtrées outil par outil.
-async fn request_group_approval<R: Runtime>(
+pub(crate) async fn request_group_approval<R: Runtime>(
     app: &AppHandle<R>,
     state: &AppState,
     session_id: &str,
@@ -2087,6 +2196,21 @@ mod tests {
             .get_setting(&summary_fingerprint_key("session-summary"))
             .expect("setting")
             .is_some());
+    }
+
+    #[test]
+    fn summary_fingerprint_is_computed_before_cloning_old_messages() {
+        let conversation = long_conversation();
+        let total = conversation_tokens(&conversation);
+        let oldest = older_messages_to_summarize(&conversation, total, total);
+        let expected = format!("{:016x}", history_summary_fingerprint(&oldest));
+        assert_eq!(
+            older_summary_fingerprint(&conversation, total, total).as_deref(),
+            Some(expected.as_str())
+        );
+        // Sous le seuil réel : aucun clone, aucune empreinte.
+        assert!(older_summary_fingerprint(&conversation, total, total * 2).is_none());
+        assert!(older_messages_to_summarize(&conversation, total, total * 2).is_empty());
     }
 
     #[test]

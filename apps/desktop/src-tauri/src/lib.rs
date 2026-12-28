@@ -35,6 +35,7 @@ mod commands_mcp;
 mod commands_memory;
 mod commands_missions;
 mod commands_palette;
+mod commands_perf;
 mod commands_plugins;
 mod commands_profiles;
 mod commands_project;
@@ -112,10 +113,10 @@ use commands::{
     bot_memory_clear, bot_memory_toggle_pin, bot_memory_update, bot_stats, bot_stats_list,
     branch_session, create_bot, create_session, delete_bot, delete_memory, delete_session,
     edit_message, export_session, get_session_summary, hardware_info, list_bots, list_memories,
-    list_messages, list_sessions, list_tool_calls, message_rag_sources, ollama_models,
-    perf_last_turn, regenerate, rename_session, resolve_tool_approval, restore_builtin_bots,
-    resume_generation, search_memories, search_messages, search_messages_hybrid, send_message,
-    session_set_archived, session_set_pinned, set_session_bot, stop_generation, update_bot,
+    list_messages, list_sessions, list_tool_calls, message_rag_sources, ollama_models, regenerate,
+    rename_session, resolve_tool_approval, restore_builtin_bots, resume_generation,
+    search_memories, search_messages, search_messages_hybrid, send_message, session_set_archived,
+    session_set_pinned, set_session_bot, stop_generation, update_bot,
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
@@ -199,7 +200,8 @@ use commands_prompts::{
 };
 use commands_providers::{
     create_provider, delete_provider, list_all_models, list_model_pins, list_provider_catalog,
-    list_provider_models, list_providers, save_provider, test_provider, toggle_model_pin,
+    list_provider_models, list_providers, prewarm_provider, save_provider, test_provider,
+    toggle_model_pin,
 };
 use commands_retention::{retention_preview, retention_purge};
 use commands_server::{
@@ -333,6 +335,20 @@ pub fn run() {
             }
             state.missions.resume_pending(handle.clone(), &state);
             commands_scheduled::spawn_scheduler(handle.clone(), state.clone());
+            {
+                // Préchauffage non bloquant : registre d'outils et prompt
+                // statique de la session la plus récente sont prêts avant le
+                // premier message.
+                let preload_state = state.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::tools::cached_definitions(&preload_state);
+                    if let Ok(sessions) = preload_state.db.list_sessions() {
+                        if let Some(session) = sessions.first() {
+                            crate::commands::prewarm_static_prompt(&preload_state, &session.id);
+                        }
+                    }
+                });
+            }
             {
                 let mission_queue = state.missions.clone();
                 let queue_state = state.clone();
@@ -573,6 +589,7 @@ pub fn run() {
             create_provider,
             save_provider,
             delete_provider,
+            prewarm_provider,
             test_provider,
             list_provider_models,
             list_all_models,
@@ -682,7 +699,8 @@ pub fn run() {
             resolve_tool_approval,
             resume_generation,
             list_tool_calls,
-            perf_last_turn,
+            commands_perf::perf_report,
+            commands_perf::perf_export,
             approvals_list,
             approvals_revoke,
             approvals_revoke_all,

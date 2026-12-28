@@ -24,10 +24,51 @@ pub fn shared_http_client() -> reqwest::Client {
                 .pool_idle_timeout(Duration::from_secs(300))
                 .pool_max_idle_per_host(16)
                 .tcp_nodelay(true)
+                .tcp_keepalive(Duration::from_secs(60))
+                // HTTP/2 (ALPN) : multiplexage et compression d'en-têtes HPACK
+                // pour les providers cloud, avec repli HTTP/1.1 automatique.
+                .http2_adaptive_window(true)
+                .http2_keep_alive_interval(Duration::from_secs(30))
+                .http2_keep_alive_while_idle(true)
                 .build()
                 .expect("client HTTP partagé")
         })
         .clone()
+}
+
+/// Tampon de lignes réutilisable pour les flux SSE et NDJSON : les octets
+/// reçus sont accumulés sans conversion UTF-8 du chunk entier ; seule la ligne
+/// complète est décodée puis consommée.
+#[derive(Default)]
+pub struct LineBuffer {
+    bytes: Vec<u8>,
+}
+
+impl LineBuffer {
+    pub fn push(&mut self, chunk: &[u8]) {
+        self.bytes.extend_from_slice(chunk);
+    }
+
+    /// Ligne complète suivante (sans `\n` ni `\r`), ou `None` si le chunk ne
+    /// contient pas encore de fin de ligne.
+    pub fn next_line(&mut self) -> Option<String> {
+        let position = self.bytes.iter().position(|byte| *byte == b'\n')?;
+        let text = String::from_utf8_lossy(&self.bytes[..position])
+            .trim()
+            .to_string();
+        self.bytes.drain(..=position);
+        Some(text)
+    }
+
+    /// Fin de flux non terminée par un saut de ligne.
+    pub fn take_remainder(&mut self) -> Option<String> {
+        if self.bytes.is_empty() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&self.bytes).trim().to_string();
+        self.bytes.clear();
+        (!text.is_empty()).then_some(text)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

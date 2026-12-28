@@ -30,15 +30,23 @@ fn cached_tool_result(
     fingerprint: u64,
     max_age: Option<std::time::Duration>,
 ) -> Option<String> {
-    let cache = state.tool_result_cache.lock().ok()?;
-    let (cached_fingerprint, text, inserted) = cache.get(key)?;
-    if *cached_fingerprint != fingerprint {
-        return None;
+    let hit = (|| {
+        let cache = state.tool_result_cache.lock().ok()?;
+        let (cached_fingerprint, text, inserted) = cache.get(key)?;
+        if *cached_fingerprint != fingerprint {
+            return None;
+        }
+        if max_age.is_some_and(|limit| inserted.elapsed() > limit) {
+            return None;
+        }
+        Some(text.clone())
+    })();
+    if hit.is_some() {
+        crate::state::CacheCounters::inc(&state.cache_counters.tool_result_hits);
+    } else {
+        crate::state::CacheCounters::inc(&state.cache_counters.tool_result_misses);
     }
-    if max_age.is_some_and(|limit| inserted.elapsed() > limit) {
-        return None;
-    }
-    Some(text.clone())
+    hit
 }
 
 fn store_tool_result(state: &AppState, key: String, fingerprint: u64, text: &str) {

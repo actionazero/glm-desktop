@@ -106,7 +106,31 @@ async function installMock(page: Page) {
       if (cmd === "get_working_dir") return "/repo/e2e";
       if (cmd === "data_doctor") return doctor;
       if (cmd === "support_report") return support;
-      if (cmd === "perf_last_turn") return perf;
+      if (cmd === "perf_report") {
+        return {
+          generatedAt: 1_700_000_000_000,
+          version: "2.46.0",
+          lastTurn: perf,
+          history: [perf],
+          cacheStats: {
+            providerHits: 2,
+            providerMisses: 1,
+            promptHits: 1,
+            promptMisses: 0,
+            toolRegistryHits: 1,
+            toolRegistryMisses: 0,
+            toolResultHits: 0,
+            toolResultMisses: 0,
+            summaryHits: 0,
+            summaryMisses: 0,
+            queryCacheHits: 0,
+            queryCacheMisses: 0,
+            totalHits: 4,
+            totalMisses: 1,
+            hitRate: 0.8,
+          },
+        };
+      }
       if (cmd === "hardware_info" || cmd === "get_session_summary" || cmd === "voice_status") {
         return null;
       }

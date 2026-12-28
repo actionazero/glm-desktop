@@ -1433,6 +1433,12 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       priceIn: resolvedPriceIn,
       priceOut: resolvedPriceOut,
     });
+    if (inTauri() && provider) {
+      // Préchauffage non bloquant (TLS/HTTP/2 + pool) du provider sélectionné.
+      void Promise.resolve(invoke("prewarm_provider", { providerId: provider })).catch(
+        () => undefined,
+      );
+    }
   },
 
   setError: (message) => set({ error: message }),

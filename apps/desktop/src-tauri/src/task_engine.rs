@@ -293,7 +293,35 @@ fn is_parallel_safe_call(
     safe_class && !crate::tools::approval_required(state, spec, &call.arguments, verdict.as_ref())
 }
 
+/// Découpe un lot en suites contiguës de lectures sûres (segments). Chaque
+/// suite peut être exécutée en parallèle sans dépasser une écriture ni une
+/// approbation ; les segments sont rendus dans l'ordre du lot.
+pub fn parallel_safe_segments(
+    state: &AppState,
+    definitions: &[crate::tools::ToolSpec],
+    allowed_tools: Option<&[String]>,
+    calls: &[ToolCall],
+) -> Vec<(usize, usize)> {
+    let mut segments = Vec::new();
+    let mut index = 0usize;
+    while index < calls.len() {
+        if is_parallel_safe_call(state, definitions, allowed_tools, &calls[index]) {
+            let start = index;
+            while index < calls.len()
+                && is_parallel_safe_call(state, definitions, allowed_tools, &calls[index])
+            {
+                index += 1;
+            }
+            segments.push((start, index - start));
+        } else {
+            index += 1;
+        }
+    }
+    segments
+}
+
 /// Longueur du préfixe contigu de lectures sûres au début d'un lot.
+#[cfg(test)]
 pub fn parallel_safe_prefix_len(
     state: &AppState,
     definitions: &[crate::tools::ToolSpec],
@@ -453,6 +481,38 @@ mod tests {
         assert!(result.text.contains("Réponse experte"));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(seen_tools.lock().expect("tools").as_slice(), &[0]);
+    }
+
+    #[test]
+    fn parallel_segments_resume_after_writes() {
+        let state = AppState::new(Db::open_in_memory().expect("db"));
+        let definitions = crate::tools::definitions(&state);
+        let call = |name: &str, args: serde_json::Value| glm_llm::ToolCall {
+            id: format!("{name}-{}", uuid::Uuid::new_v4()),
+            name: name.into(),
+            arguments: args,
+        };
+        let calls = vec![
+            call("read_file", serde_json::json!({ "path": "a.txt" })),
+            call("list_directory", serde_json::json!({ "path": "." })),
+            call(
+                "write_file",
+                serde_json::json!({ "path": "a.txt", "content": "x" }),
+            ),
+            call("read_file", serde_json::json!({ "path": "b.txt" })),
+            call("grep_search", serde_json::json!({ "pattern": "x" })),
+        ];
+        let segments = parallel_safe_segments(&state, &definitions, None, &calls);
+        assert_eq!(segments, vec![(0, 2), (3, 2)]);
+        let restricted = vec!["read_file".to_string()];
+        let only_read = vec![
+            call("read_file", serde_json::json!({ "path": "a.txt" })),
+            call("list_directory", serde_json::json!({ "path": "." })),
+        ];
+        assert_eq!(
+            parallel_safe_segments(&state, &definitions, Some(&restricted), &only_read),
+            vec![(0, 1)]
+        );
     }
 
     #[test]

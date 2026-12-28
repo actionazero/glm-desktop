@@ -8,7 +8,27 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.46.0 — Fast Core II
+## What's new in 2.47.0 — Fast Core III
+
+- **Full Task Engine / subagent parity**: segmented parallel safe reads and grouped approvals now also apply
+  to autonomous code tasks, with workspace-session scope disabled for shell, deletions and secrets.
+- **HTTP/2 and connection prewarming**: the shared HTTP client negotiates HTTP/2 over ALPN (multiplexing,
+  HPACK, adaptive windows, keep-alive pings); selecting a model prewarms the provider TLS/pool in the
+  background with a 30-second debounce.
+- **Zero hidden cache costs**: MCP and connector tool caches use generation counters instead of cloning
+  tools or querying the keyring; provider fingerprints only read the settings relevant to their protocol;
+  the summary fingerprint is checked before cloning old messages; short-lived per-query memory/RAG caches.
+- **Faster streaming path**: SSE/NDJSON parsers use a reusable byte `LineBuffer` instead of decoding each
+  whole chunk, and context token counts are maintained incrementally across tool turns.
+- **Intent-based tool preselect**: the first turn exposes a minimal base plus code/web/RAG/consult tools
+  matching the request, with `search_tools` as fallback; disable via `agent.toolPreselect=false` or
+  `GLM_DISABLE_TOOL_PRESELECT=1` to restore the full 15-tool core.
+- **Comparative telemetry**: Doctor shows the last turn, cumulative local cache hit rates, an A/B comparison
+  of the last two turns, a 20-turn history and JSON/CSV export (`perf_report`, `perf_export`).
+- **Latency polish**: lighter streaming SQLite persistence, no redundant `perf.lastTurn` writes, startup
+  preload of the tool registry and static prompt.
+
+### 2.46.0 — Fast Core II
 
 - **Provider/key cache**: Secret Service is read once per provider; clients are reused until the provider,
   key or a relevant setting changes (explicit invalidation on save/delete).
@@ -395,7 +415,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.46.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.47.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

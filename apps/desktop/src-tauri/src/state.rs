@@ -1,12 +1,12 @@
 //! État partagé de l'application.
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
-use glm_memory::{Db, UserMemory};
+use glm_memory::{Db, RagSource, UserMemory};
 use tauri::AppHandle;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -70,6 +70,38 @@ pub type StaticPromptCacheEntry = (u64, Arc<String>);
 
 /// Cache du registre d'outils : (empreinte, spécifications).
 pub type ToolDefinitionsCacheEntry = (u64, Arc<Vec<crate::tools::ToolSpec>>);
+
+/// Compteurs cumulés des caches locaux (depuis le démarrage de l'application).
+#[derive(Default)]
+pub struct CacheCounters {
+    pub provider_hits: AtomicU64,
+    pub provider_misses: AtomicU64,
+    pub prompt_hits: AtomicU64,
+    pub prompt_misses: AtomicU64,
+    pub tool_registry_hits: AtomicU64,
+    pub tool_registry_misses: AtomicU64,
+    pub tool_result_hits: AtomicU64,
+    pub tool_result_misses: AtomicU64,
+    pub summary_hits: AtomicU64,
+    pub summary_misses: AtomicU64,
+    pub query_cache_hits: AtomicU64,
+    pub query_cache_misses: AtomicU64,
+}
+
+impl CacheCounters {
+    pub fn inc(counter: &AtomicU64) {
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Entrée du cache de résultats de requête (mémoire, RAG) avec expiration.
+pub struct QueryCacheEntry<T> {
+    pub inserted: Instant,
+    pub value: T,
+}
+
+pub type RecallCache = HashMap<String, QueryCacheEntry<Vec<UserMemory>>>;
+pub type RagCache = HashMap<String, QueryCacheEntry<(String, Vec<RagSource>)>>;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -145,6 +177,14 @@ pub struct AppState {
     pub approval_workspace: Arc<Mutex<HashMap<String, String>>>,
     /// Durée du dernier accès au trousseau pour résoudre un provider.
     pub last_keyring_ms: Arc<AtomicU64>,
+    /// Compteurs cumulés des caches locaux.
+    pub cache_counters: Arc<CacheCounters>,
+    /// Résultats de rappel mémoire mis en cache par requête (TTL court).
+    pub recall_cache: Arc<Mutex<RecallCache>>,
+    /// Résultats auto-RAG mis en cache par requête (TTL court).
+    pub rag_cache: Arc<Mutex<RagCache>>,
+    /// Dernier préchauffage réseau par provider (anti-rebond).
+    pub prewarm_times: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
 impl AppState {
@@ -191,6 +231,10 @@ impl AppState {
             tool_result_cache: Arc::new(Mutex::new(HashMap::new())),
             approval_workspace: Arc::new(Mutex::new(HashMap::new())),
             last_keyring_ms: Arc::new(AtomicU64::new(0)),
+            cache_counters: Arc::new(CacheCounters::default()),
+            recall_cache: Arc::new(Mutex::new(HashMap::new())),
+            rag_cache: Arc::new(Mutex::new(HashMap::new())),
+            prewarm_times: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 

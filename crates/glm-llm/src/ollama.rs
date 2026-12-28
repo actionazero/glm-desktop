@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
-use crate::provider::{ChatStream, ModelInfo, Protocol, Provider, ProviderHealth};
+use crate::provider::{ChatStream, LineBuffer, ModelInfo, Protocol, Provider, ProviderHealth};
 use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
@@ -378,7 +378,7 @@ impl OllamaClient {
         };
 
         let mut stream = response.bytes_stream();
-        let mut buffer = String::new();
+        let mut buffer = LineBuffer::default();
         let mut usage = Usage::default();
         let mut done_sent = false;
 
@@ -402,11 +402,10 @@ impl OllamaClient {
                             return Err(error.into());
                         }
                     };
-                    buffer.push_str(&String::from_utf8_lossy(&bytes));
+                    buffer.push(&bytes);
 
-                    while let Some(position) = buffer.find('\n') {
-                        let line: String = buffer.drain(..=position).collect();
-                        for event in parse_line(line.trim())? {
+                    while let Some(line) = buffer.next_line() {
+                        for event in parse_line(&line)? {
                             if let ChatEvent::Done { usage: reported, .. } = &event {
                                 usage = *reported;
                                 done_sent = true;
@@ -418,9 +417,8 @@ impl OllamaClient {
             }
         }
 
-        let rest = buffer.trim();
-        if !rest.is_empty() {
-            for event in parse_line(rest)? {
+        if let Some(rest) = buffer.take_remainder() {
+            for event in parse_line(&rest)? {
                 if let ChatEvent::Done {
                     usage: reported, ..
                 } = &event

@@ -437,6 +437,29 @@ pub fn routing_enabled(db: &glm_memory::Db) -> bool {
         .unwrap_or(true)
 }
 
+/// Réglage de pré-sélection par intention (`agent.toolPreselect`, activé par
+/// défaut ; désactivable par `false`/`0`/`off` ou `GLM_DISABLE_TOOL_PRESELECT=1`).
+pub const PRESELECT_KEY: &str = "agent.toolPreselect";
+
+pub fn preselect_enabled(db: &glm_memory::Db) -> bool {
+    let env_disabled = std::env::var("GLM_DISABLE_TOOL_PRESELECT")
+        .ok()
+        .is_some_and(|value| matches!(value.trim(), "1" | "true" | "yes"));
+    if env_disabled {
+        return false;
+    }
+    db.get_setting(PRESELECT_KEY)
+        .ok()
+        .flatten()
+        .map(|value| {
+            !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true)
+}
+
 /// Outils exposés au premier tour : le socle, ou tout le registre si le
 /// routage est désactivé.
 pub fn initial_names(registry: &[ToolSpec], routing: bool) -> BTreeSet<String> {
@@ -451,6 +474,234 @@ pub fn initial_names(registry: &[ToolSpec], routing: bool) -> BTreeSet<String> {
         .filter(|spec| CORE_TOOLS.contains(&spec.definition.name.as_str()))
         .map(|spec| spec.definition.name.clone())
         .collect()
+}
+
+fn contains_any(haystack: &str, needles: &[&str]) -> bool {
+    needles.iter().any(|needle| haystack.contains(needle))
+}
+
+fn code_intent(lower: &str, original: &str) -> bool {
+    if original.contains("```")
+        || contains_any(
+            lower,
+            &[
+                "code",
+                "coder",
+                "fichier",
+                "file",
+                "bug",
+                "test",
+                "compile",
+                "build",
+                "refactor",
+                "implemente",
+                "implémente",
+                "corrige",
+                "corriger",
+                "fix",
+                "edit",
+                "edite",
+                "édite",
+                "ecris",
+                "écris",
+                "write",
+                "script",
+                "terminal",
+                "commande",
+                "command",
+                "shell",
+                "git",
+                "commit",
+                "branche",
+                "branch",
+                "fonction",
+                "function",
+                "module",
+                "classe",
+                "class",
+                "rust",
+                "typescript",
+                "javascript",
+                "python",
+                "react",
+                "css",
+                "html",
+                "sql",
+                "json",
+                "yaml",
+                "toml",
+                "docker",
+                "package",
+                "dépendance",
+                "dependency",
+                "lint",
+                "migration",
+                "endpoint",
+                "snippet",
+                "patch",
+                "debug",
+                "erreur",
+                "error",
+                "stack",
+                "exécute",
+                "execute",
+                "lance",
+                "lancer",
+                "run",
+            ],
+        )
+    {
+        return true;
+    }
+    let extensions = [
+        ".rs", ".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".java", ".c", ".cpp", ".h", ".json",
+        ".toml", ".yaml", ".yml", ".md", ".sh", ".css", ".html", ".sql",
+    ];
+    extensions.iter().any(|extension| lower.contains(extension))
+}
+
+fn web_intent(lower: &str) -> bool {
+    contains_any(
+        lower,
+        &[
+            "web",
+            "internet",
+            "cherche",
+            "recherche",
+            "rechercher",
+            "actualité",
+            "actualite",
+            "news",
+            "url",
+            "http://",
+            "https://",
+            "site",
+            "lien",
+            "link",
+            "google",
+            "météo",
+            "meteo",
+            "prix",
+            "compare",
+            "comparer",
+            "documentation",
+            "doc",
+            "docs",
+            "source",
+            "sources",
+            "veille",
+            "article",
+            "wiki",
+        ],
+    )
+}
+
+fn rag_intent(lower: &str) -> bool {
+    contains_any(
+        lower,
+        &[
+            "document",
+            "documents",
+            "pdf",
+            "rag",
+            "corpus",
+            "connaissances",
+            "pièce jointe",
+            "piece jointe",
+            "fichier joint",
+            "mes notes",
+            "résume",
+            "resume",
+            "synthèse",
+            "synthese",
+        ],
+    )
+}
+
+fn consult_intent(lower: &str) -> bool {
+    contains_any(
+        lower,
+        &[
+            "avis",
+            "consult",
+            "consulte",
+            "consulter",
+            "expert",
+            "rôle",
+            "role",
+            "dot",
+            "dots",
+            "architecture",
+            "sécurité",
+            "securite",
+            "rédige",
+            "redige",
+            "formulation",
+            "risque",
+        ],
+    )
+}
+
+/// Pré-sélection par intention : expose un socle minimal toujours utile, puis
+/// les outils correspondant au type de demande, `search_tools` restant le
+/// filet de sécurité pour découvrir le reste. Un socle complet est conservé
+/// quand la pré-sélection est désactivée.
+pub fn initial_names_for_query(
+    registry: &[ToolSpec],
+    routing: bool,
+    preselect: bool,
+    query: &str,
+) -> BTreeSet<String> {
+    if !routing || !preselect {
+        return initial_names(registry, routing);
+    }
+    let available: BTreeSet<&str> = registry
+        .iter()
+        .map(|spec| spec.definition.name.as_str())
+        .filter(|name| CORE_TOOLS.contains(name))
+        .collect();
+    let mut selected: BTreeSet<String> = BTreeSet::new();
+    let mut add = |name: &str| {
+        if available.contains(name) {
+            selected.insert(name.to_string());
+        }
+    };
+    for name in [
+        "search_tools",
+        "read_file",
+        "list_directory",
+        "grep_search",
+        "save_memory",
+    ] {
+        add(name);
+    }
+    let lower = query.to_lowercase();
+    // Une demande vide ou trop courte garde le socle minimal : le modèle peut
+    // toujours appeler search_tools pour charger le reste.
+    if code_intent(&lower, query) {
+        for name in [
+            "read_file_range",
+            "edit_file",
+            "write_file",
+            "append_file",
+            "run_command",
+            "run_shell",
+        ] {
+            add(name);
+        }
+    }
+    if web_intent(&lower) {
+        for name in ["web_search", "web_fetch"] {
+            add(name);
+        }
+    }
+    if rag_intent(&lower) {
+        add("rag_search");
+    }
+    if consult_intent(&lower) {
+        add("consult_bot");
+    }
+    selected
 }
 
 /// Noms à ajouter après des appels `search_tools` réussis, via le moteur
@@ -903,5 +1154,52 @@ mod tests {
             &serde_json::json!({ "query": "navigateur", "limit": 1 }),
         );
         assert!(found.contains("browser_navigate"));
+    }
+
+    #[test]
+    fn intent_preselect_exposes_code_web_rag_or_consult_subset_with_fallback() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("db"));
+        let registry = crate::tools::definitions(&state);
+        let code = initial_names_for_query(
+            &registry,
+            true,
+            true,
+            "Corrige le bug dans src/lib.rs et lance les tests",
+        );
+        assert!(code.contains("edit_file"));
+        assert!(code.contains("run_command"));
+        assert!(code.contains("search_tools"));
+        assert!(!code.contains("web_search"));
+        assert!(code.len() < initial_names(&registry, true).len());
+
+        let web = initial_names_for_query(
+            &registry,
+            true,
+            true,
+            "Cherche sur internet la météo de demain",
+        );
+        assert!(web.contains("web_search"));
+        assert!(web.contains("web_fetch"));
+        assert!(!web.contains("edit_file"));
+
+        let docs = initial_names_for_query(
+            &registry,
+            true,
+            true,
+            "Résume ce document PDF de mon corpus",
+        );
+        assert!(docs.contains("rag_search"));
+
+        let consult = initial_names_for_query(&registry, true, true, "Demande un avis expert");
+        assert!(consult.contains("consult_bot"));
+
+        let greeting = initial_names_for_query(&registry, true, true, "Bonjour, comment vas-tu ?");
+        assert!(greeting.contains("search_tools"));
+        assert!(!greeting.contains("run_command"));
+        assert!(!greeting.contains("edit_file"));
+
+        // Désactivation : retour au socle complet des 15 outils cœur.
+        let full = initial_names_for_query(&registry, true, false, "Bonjour");
+        assert_eq!(full, initial_names(&registry, true));
     }
 }

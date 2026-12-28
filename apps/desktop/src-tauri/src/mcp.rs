@@ -1,6 +1,7 @@
 //! Gestion des connexions MCP (stdio ou streamable HTTP).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use glm_mcp::{McpClient, McpError, McpHttpClient, McpPrompt, McpTool, ToolCallResult};
@@ -77,6 +78,7 @@ impl McpHandle {
 pub struct McpManager {
     clients: Mutex<HashMap<String, Arc<McpHandle>>>,
     offline: Mutex<HashSet<String>>,
+    generation: AtomicU64,
 }
 
 impl McpManager {
@@ -94,6 +96,12 @@ impl McpManager {
         if let Ok(mut offline) = self.offline.lock() {
             offline.remove(&id);
         }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Compteur de génération incrémenté à chaque changement des outils MCP.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Relaxed)
     }
 
     pub fn is_offline(&self, id: &str) -> bool {
@@ -129,10 +137,15 @@ impl McpManager {
         if let Ok(mut offline) = self.offline.lock() {
             offline.remove(id);
         }
-        self.clients
+        let removed = self
+            .clients
             .lock()
             .ok()
-            .and_then(|mut clients| clients.remove(id))
+            .and_then(|mut clients| clients.remove(id));
+        if removed.is_some() {
+            self.generation.fetch_add(1, Ordering::Relaxed);
+        }
+        removed
     }
 
     pub async fn close_all(&self) {
@@ -143,5 +156,6 @@ impl McpManager {
         for client in clients {
             client.close().await;
         }
+        self.generation.fetch_add(1, Ordering::Relaxed);
     }
 }

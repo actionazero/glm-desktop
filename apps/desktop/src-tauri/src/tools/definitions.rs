@@ -1136,36 +1136,16 @@ fn skills_metadata_fingerprint(hasher: &mut std::collections::hash_map::DefaultH
     }
 }
 
-/// Empreinte bon marché du registre : métadonnées des compétences sur disque,
-/// outils MCP connectés et connecteurs actifs. Les outils intégrés sont fixes.
+/// Empreinte bon marché du registre : métadonnées des compétences sur disque
+/// et compteurs de génération MCP/connecteurs (aucun clonage d'outils, aucun
+/// accès au trousseau). Les outils intégrés sont fixes.
 fn definitions_fingerprint(state: &AppState) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    "glm-tools-v2".hash(&mut hasher);
+    "glm-tools-v3".hash(&mut hasher);
     skills_metadata_fingerprint(&mut hasher);
-    let mut servers = state.mcp.tools();
-    servers.sort_by(|left, right| left.0.cmp(&right.0));
-    for (id, tools) in servers {
-        id.hash(&mut hasher);
-        for tool in tools {
-            tool.name.hash(&mut hasher);
-            tool.description.hash(&mut hasher);
-            serde_json::to_string(&tool.input_schema)
-                .unwrap_or_default()
-                .hash(&mut hasher);
-            serde_json::to_string(&tool.annotations)
-                .unwrap_or_default()
-                .hash(&mut hasher);
-        }
-    }
-    let mut connections = state.connections.tool_specs();
-    connections.sort_by(|left, right| {
-        (left.0.as_str(), left.1.as_str()).cmp(&(right.0.as_str(), right.1.as_str()))
-    });
-    for (id, capability) in connections {
-        id.as_str().hash(&mut hasher);
-        capability.as_str().hash(&mut hasher);
-    }
+    state.mcp.generation().hash(&mut hasher);
+    state.connections.tool_specs_generation().hash(&mut hasher);
     hasher.finish()
 }
 
@@ -1178,10 +1158,12 @@ pub fn cached_definitions(state: &AppState) -> std::sync::Arc<Vec<ToolSpec>> {
     if let Ok(cache) = state.tool_definitions_cache.lock() {
         if let Some((cached, definitions)) = cache.as_ref() {
             if *cached == fingerprint {
+                crate::state::CacheCounters::inc(&state.cache_counters.tool_registry_hits);
                 return definitions.clone();
             }
         }
     }
+    crate::state::CacheCounters::inc(&state.cache_counters.tool_registry_misses);
     let definitions = std::sync::Arc::new(build_definitions(state));
     if let Ok(mut cache) = state.tool_definitions_cache.lock() {
         *cache = Some((fingerprint, definitions.clone()));
